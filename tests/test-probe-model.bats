@@ -36,17 +36,17 @@ setup() {
 
 @test "Console Fireworks selection emits the trusted v1 provider for isolated review" {
   run env ACTION_PATH="${repo_root}" \
-    MODEL=console-fireworks-ai/accounts/fireworks/models/inkling-2-small \
+    MODEL=console-fireworks-ai/auto \
     RUNNER_TEMP="${BATS_TEST_TMPDIR}" GITHUB_ENV="${BATS_TEST_TMPDIR}/env" \
     GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output" bash "${probe_script}"
   [ "${status}" -eq 0 ]
 
   run jq -e '
-    .model == "console-fireworks-ai/accounts/fireworks/models/inkling-2-small"
+    .model == "console-fireworks-ai/auto"
     and (.provider["console-fireworks-ai"] | (
       .npm == "@ai-sdk/openai-compatible"
       and .options.apiKey == "{env:OPENCODE_API_KEY}"
-      and (.models | has("accounts/fireworks/models/inkling-2-small"))
+      and .models.auto.name == "Nexus Auto"
     ))
   ' "${BATS_TEST_TMPDIR}/opencode-probe-config.json"
   [ "${status}" -eq 0 ]
