@@ -180,8 +180,7 @@ opencode_probe_env_key() {
 }
 
 # Space-separated "provider:model" pairs that must be registered in the emitted
-# config because the provider is custom or the model id is not cataloged:
-# cloudflare-workers-ai (@cf/... ids).
+# config because the provider is custom or the model id is not cataloged.
 opencode_probe_custom_models() {
   local chains="${1}" entry pair out=""
   local -a entries
