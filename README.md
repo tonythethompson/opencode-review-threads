@@ -85,15 +85,16 @@ See [Reusable workflows](docs/reusable-workflows.md) for caller examples, inputs
 
 Set `model` to a `provider/model` value and pass the corresponding API key:
 
-| Provider        | Example model                | Secret               |
-| --------------- | ---------------------------- | -------------------- |
-| OpenCode        | `opencode-go/kimi-k3`        | `OPENCODE_API_KEY`   |
-| OpenRouter      | `openrouter/openrouter/free` | `OPENROUTER_API_KEY` |
-| Anthropic       | `anthropic/claude-opus-5`    | `ANTHROPIC_API_KEY`  |
-| OpenAI          | `openai/gpt-5.6-sol`         | `OPENAI_API_KEY`     |
-| Custom provider | `myprovider/my-model`        | Provider-specific    |
+| Provider         | Example model                                                       | Secret               |
+| ---------------- | ------------------------------------------------------------------- | -------------------- |
+| OpenCode Console | `console-fireworks-ai/accounts/fireworks/models/inkling-2-small`   | `OPENCODE_API_KEY`   |
+| OpenCode         | `opencode-go/kimi-k3`                                               | `OPENCODE_API_KEY`   |
+| OpenRouter       | `openrouter/openrouter/free`                                        | `OPENROUTER_API_KEY` |
+| Anthropic        | `anthropic/claude-opus-5`                                           | `ANTHROPIC_API_KEY`  |
+| OpenAI           | `openai/gpt-5.6-sol`                                                | `OPENAI_API_KEY`     |
+| Custom provider  | `myprovider/my-model`                                               | Provider-specific    |
 
-The provider account must have sufficient credits or quota. For providers not built into OpenCode, see [Custom providers](docs/custom-providers.md).
+The bundled `console-fireworks-ai` provider sends requests through OpenCode Console, authenticated with `OPENCODE_API_KEY`. Its Console connection forwards to Fireworks at `https://api.fireworks.ai/inference/v1`. For other custom providers, see [Custom providers](docs/custom-providers.md).
 
 ### Model probe chains
 
@@ -103,7 +104,7 @@ When `model` is left empty, the action probes a comma-separated fallback chain a
 - `meta:<model>` — probed through the Meta Model API OpenAI-compatible endpoint (`https://api.meta.ai/v1`); requires `MODEL_API_KEY`. Selected as `model_api/<model>` and registered as a custom `@ai-sdk/openai-compatible` provider (Muse Ember and Muse Spark limits built in).
 - `zen:<model>` — probed through the opencode.ai Zen gateway; requires `OPENCODE_API_KEY`. Selected as `opencode/<model>`. `zengo:<model>` targets the Zen Go gateway and is selected as `opencode-go/<model>`.
 - `<provider>:<model>` — probed through the provider's OpenAI-compatible endpoint (or its native API for `anthropic:` and `google:`); requires the provider's API-key env var. Selected as `<provider>/<model>`. Supported prefixes: `anthropic` (alias `claude`), `openai`, `openrouter`, `google` (alias `gemini`; accepts `GOOGLE_GENERATIVE_AI_API_KEY`, `GEMINI_API_KEY`, or `GOOGLE_API_KEY`), `groq`, `mistral`, `deepseek`, `xai`, `cerebras`, `moonshotai` (alias `moonshot`), `github-copilot` (alias `copilot`), `opencode`, `opencode-go`, and `cloudflare-workers-ai`.
-- `<provider>/<model>` — selected without probing; the caller supplies the provider's credentials. Model IDs containing `:` (such as OpenRouter's `...:free` suffix) stay bare entries, since a probe prefix never contains `/`.
+- `<provider>/<model>` — selected without probing; the caller supplies the provider's credentials. The bundled `console-fireworks-ai` provider is configured in `.opencode/opencode.jsonc`. Model IDs containing `:` (such as OpenRouter's `...:free` suffix) stay bare entries, since a probe prefix never contains `/`.
 
 No chains are bundled: when `model` is empty, the run requires a `models-review`/`models-fix` chain and fails fast otherwise. Free-tier model catalogs rotate constantly, so model selection is always an explicit caller choice rather than a maintained default. The job also fails if no chain entry answers, so pin `model` when you need a guaranteed selection.
 
