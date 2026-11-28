@@ -9,12 +9,12 @@ Add `opencode.json` to the repository root for normal mention-driven runs:
 ```json
 {
   "$schema": "https://opencode.ai/config.json",
-  "providers": {
+  "provider": {
     "myprovider": {
       "name": "My Provider",
       "env": ["MYPROVIDER_API_KEY"],
-      "package": "@opencode/ai/providers/openai-compatible",
-      "settings": {
+      "npm": "@ai-sdk/openai-compatible",
+      "options": {
         "baseURL": "https://api.example.com/v1",
         "apiKey": "{env:MYPROVIDER_API_KEY}"
       },
@@ -31,9 +31,9 @@ Add `opencode.json` to the repository root for normal mention-driven runs:
 Replace the placeholders as follows:
 
 - `myprovider`: a unique provider ID. The same value is used as the prefix of the action's `model` input.
-- `package`: use `@opencode/ai/providers/openai-compatible` for APIs implementing `/v1/chat/completions`. Use the OpenAI provider package instead when the provider requires `/v1/responses`.
-- `settings.baseURL`: the provider's API base URL.
-- `settings.apiKey`: an environment-variable reference for the provider credential.
+- `npm`: use `@ai-sdk/openai-compatible` for Chat Completions APIs or `@ai-sdk/openai` for Responses APIs.
+- `options.baseURL`: the provider's API base URL.
+- `options.apiKey`: an environment-variable reference for the provider credential.
 - `models`: the exact model IDs accepted by the provider. Add one entry for each model that the workflow may select.
 
 OpenCode replaces an unset `{env:VARIABLE}` reference with an empty string, so ensure the corresponding workflow secret is configured.

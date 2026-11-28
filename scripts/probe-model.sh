@@ -239,11 +239,18 @@ opencode_probe_instructions() {
 # used as a merge base when present.
 opencode_emit_config() {
   local model="${1}" custom_models="${2:-}" instructions="${3}"
-  local base="${OPENCODE_CONFIG_CONTENT:-"{}"}"
+  local base="${OPENCODE_CONFIG_CONTENT:-"{}"}" console_provider='null'
+  if [[ "${model}" == console-fireworks-ai/* ]]; then
+    # Read the trusted bundle so the selected provider is available even when
+    # project config is disabled or the runner has an older installed config.
+    console_provider="$(opencode_jsonc_to_json < "${ACTION_PATH}/.opencode/opencode.jsonc" \
+      | jq -ce --arg id "${model#*/}" '.provider["console-fireworks-ai"] | select(.models[$id] != null)')" || return 1
+  fi
   jq -n \
     --arg model "${model}" \
     --arg custom "${custom_models}" \
     --arg instructions "${instructions}" \
+    --argjson console_provider "${console_provider}" \
     --argjson base "${base}" '
     ($instructions | split(" ") | map(select(length > 0))) as $instr
     | ($custom | split(" ") | map(select(length > 0))
@@ -284,6 +291,9 @@ opencode_emit_config() {
           .provider = $registered_models
         else . end) as $emitted
     | ($base * $emitted)
+    | if $console_provider != null then
+        .provider["console-fireworks-ai"] = $console_provider
+      else . end
     | .instructions = ((($base.instructions // []) + $instr) + $instr | unique)
     | . + { "$schema": "https://opencode.ai/config.json" }'
 }
