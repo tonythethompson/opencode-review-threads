@@ -75,6 +75,34 @@ _local_agent_commit() {
   [ "${status}" -ne 0 ]
 }
 
+@test "read-only reviews retry without Git push recovery or auth changes" {
+  local fake_scripts="${BATS_TEST_TMPDIR}/scripts"
+  local fake_bin="${BATS_TEST_TMPDIR}/bin"
+  mkdir -p "${fake_scripts}" "${fake_bin}"
+  cp "${retry_script}" "${fake_scripts}/run-with-retry.sh"
+  cat > "${fake_scripts}/run-opencode.sh" <<'EOF'
+#!/usr/bin/env bash
+if [[ -f "${CALLS_FILE}" ]]; then
+  exit 0
+fi
+touch "${CALLS_FILE}"
+exit 1
+EOF
+  cat > "${fake_bin}/git" <<'EOF'
+#!/usr/bin/env bash
+touch "${GIT_CALLS_FILE}"
+exit 1
+EOF
+  chmod +x "${fake_scripts}/run-opencode.sh" "${fake_bin}/git"
+
+  run env PATH="${fake_bin}:${PATH}" HOME="${BATS_TEST_TMPDIR}/home" \
+    REVIEW_ONLY=true TIMEOUT_MINUTES=1 CALLS_FILE="${BATS_TEST_TMPDIR}/calls" \
+    GIT_CALLS_FILE="${BATS_TEST_TMPDIR}/git-calls" bash "${fake_scripts}/run-with-retry.sh"
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"succeeded on retry"* ]]
+  [ ! -e "${BATS_TEST_TMPDIR}/git-calls" ]
+}
+
 @test "resync checks the branch out at the remote tip" {
   _advance_remote
   _local_agent_commit
