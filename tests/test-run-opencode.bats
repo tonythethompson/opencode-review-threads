@@ -248,6 +248,7 @@ EOF
     USE_BUNDLED_TOOLKIT="true" \
     TIMEOUT_MINUTES="5" \
     INVOCATION_FILE="${invocation_file}" \
+    OPENCODE_USAGE_DB="${BATS_TEST_TMPDIR}/usage.db" \
     "${run_script}"
 
   [ "${status}" -ne 0 ]
@@ -743,6 +744,7 @@ EOF
   invocation_file="${BATS_TEST_TMPDIR}/success-invocation"
   prompt_file="${BATS_TEST_TMPDIR}/success-prompt"
   config_file="${BATS_TEST_TMPDIR}/success-config"
+  db_file="${BATS_TEST_TMPDIR}/success-db"
   mkdir -p "${fake_bin}" "${workspace}/.opencode/commands"
   cat > "${workspace}/.opencode/commands/inspect.md" << 'EOF'
 ---
@@ -762,6 +764,7 @@ EOF
 printf 'opencode %s\n' "$*" >"${INVOCATION_FILE}"
 printf '%s' "${PROMPT}" >"${PROMPT_FILE}"
 printf '%s' "${OPENCODE_CONFIG_CONTENT}" >"${CONFIG_FILE}"
+printf '%s' "${OPENCODE_DB:-}" >"${DB_FILE}"
 EOF
   chmod +x "${fake_bin}/timeout" "${fake_bin}/opencode"
 
@@ -780,10 +783,15 @@ EOF
     INVOCATION_FILE="${invocation_file}" \
     PROMPT_FILE="${prompt_file}" \
     CONFIG_FILE="${config_file}" \
+    DB_FILE="${db_file}" \
+    OPENCODE_USAGE_DB="${BATS_TEST_TMPDIR}/usage.db" \
+    OPENCODE_USAGE_ATTEMPTS_FILE="${BATS_TEST_TMPDIR}/attempts" \
     "${run_script}"
 
   [ "${status}" -eq 0 ]
   [ "$(cat "${invocation_file}")" = "opencode github run" ]
   [[ "$(cat "${prompt_file}")" == *"Inspect securely: security"* ]]
+  [ "$(cat "${db_file}")" = "${BATS_TEST_TMPDIR}/usage.db" ]
+  [ "$(cat "${BATS_TEST_TMPDIR}/attempts")" = "." ]
   jq -e '.default_agent == "plan"' "${config_file}"
 }

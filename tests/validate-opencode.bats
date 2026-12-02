@@ -179,9 +179,11 @@ opencode_jsonc_json() {
 
 @test "unscoped review uses baseline coverage and risk-driven dynamic roles" {
   grep -Fq 'baseline correctness, regression, tests, and documentation checks' "${review_pr_skill}"
-  grep -Fq 'typically 2-6 discovery tasks' "${review_pr_skill}"
-  grep -Fq 'dynamic role name describing the actual risk under review' "${review_pr_skill}"
-  grep -Fq 'never reuse the discovery Task session for validation' "${review_pr_skill}"
+  grep -Fq 'exactly one discovery worker covering the whole diff' "${review_pr_skill}"
+  grep -Fq 'typically use 2–6 discovery tasks' "${review_pr_skill}"
+  grep -Fq 'A partial review cannot return the clean marker' "${review_pr_skill}"
+  grep -Fq 'dynamic role, a bounded scope, one concrete hypothesis' "${review_pr_skill}"
+  grep -Fiq 'never reuse the discovery Task session for validation' "${review_pr_skill}"
 }
 
 @test "orchestrator may load only pr-review and approved fixed bash commands" {
@@ -196,10 +198,12 @@ opencode_jsonc_json() {
     'bash "$HOME/.config/opencode/scripts/review-pr-gh.sh" diff' \
     'bash "$HOME/.config/opencode/scripts/review-pr-gh.sh" metadata' \
     'bash "$HOME/.config/opencode/scripts/review-pr-gh.sh" validate' \
+    'bash "$HOME/.config/opencode/scripts/review-pr-gh.sh" complete' \
     'bash "$HOME/.config/opencode/scripts/review-pr-submit.sh" prepare' \
     'bash "$HOME/.config/opencode/scripts/review-pr-submit.sh" submit-initial' \
     'bash "$HOME/.config/opencode/scripts/review-pr-submit.sh" update' \
     'bash "$HOME/.config/opencode/scripts/review-pr-submit.sh" validate-initial' \
+    'date +%s' \
     'git diff --name-only HEAD' \
     'git diff --no-ext-diff' \
     'git status --short' | sort)"

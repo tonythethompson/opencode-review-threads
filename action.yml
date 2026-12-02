@@ -127,8 +127,24 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
       run: >
         "${ACTION_PATH}/scripts/detect-review-mode.sh"
+    - name: Restore completed review checkpoint
+      id: checkpoint
+      if: >-
+        steps.review_mode.outputs.enabled == 'true'
+        && github.event_name == 'pull_request' && inputs.prompt == '/review-pr'
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        GH_TOKEN: ${{ github.token }}
+        OPENCODE_VERSION: ${{ steps.version.outputs.opencode-version }}
+        MODEL_POLICY: ${{ inputs.model || inputs.models-review }}
+        VARIANT: ${{ inputs.variant }}
+      run: |
+        if command -v python3 >/dev/null; then
+          python3 "${ACTION_PATH}/scripts/review-checkpoint.py" restore
+        fi
     - name: Copy bundled OpenCode config
-      if: inputs.use-bundled-toolkit == 'true'
+      if: inputs.use-bundled-toolkit == 'true' && steps.checkpoint.outputs.skip != 'true'
       shell: bash -euo pipefail {0}
       env:
         ACTION_PATH: ${{ github.action_path }}
@@ -137,6 +153,7 @@ runs:
         "${ACTION_PATH}/scripts/prepare-opencode-config.sh"
     - name: Select model and emit OpenCode config
       id: probe
+      if: steps.checkpoint.outputs.skip != 'true'
       shell: bash -euo pipefail {0}
       env:
         MODEL: ${{ inputs.model }}
@@ -157,7 +174,7 @@ runs:
         key: opencode-${{ runner.os }}-${{ runner.arch }}-${{ steps.version.outputs.opencode-version }}
     - name: Install OpenCode
       if: >
-        steps.cache.outputs.cache-hit != 'true'
+        steps.checkpoint.outputs.skip != 'true' && steps.cache.outputs.cache-hit != 'true'
       shell: bash -euo pipefail {0}
       env:
         OPENCODE_VERSION: ${{ steps.version.outputs.opencode-version }}
@@ -167,11 +184,12 @@ runs:
       run: >
         "${ACTION_PATH}/scripts/install-opencode.sh"
     - name: Add OpenCode to PATH
+      if: steps.checkpoint.outputs.skip != 'true'
       shell: bash -euo pipefail {0}
       run: > # zizmor: ignore[github-env] fixed path, not attacker-controlled
         echo "${HOME}/.opencode/bin" | tee -a "${GITHUB_PATH}"
     - name: Snapshot PR comments before agent run
-      if: inputs.guard-path-leaks == 'true'
+      if: inputs.guard-path-leaks == 'true' && steps.checkpoint.outputs.skip != 'true'
       shell: bash -euo pipefail {0}
       env:
         REPOSITORY: ${{ github.repository }}
@@ -182,6 +200,7 @@ runs:
         "${ACTION_PATH}/scripts/comment-guard.sh" snapshot
     - name: Run OpenCode
       id: run_opencode
+      if: steps.checkpoint.outputs.skip != 'true'
       shell: bash -euo pipefail {0}
       env:
         MODEL: ${{ steps.probe.outputs.model || inputs.model }}
@@ -194,15 +213,31 @@ runs:
         OIDC_BASE_URL: ${{ inputs.oidc-base-url }}
         TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
         OPENCODE_VERSION: ${{ steps.version.outputs.opencode-version }}
+        OPENCODE_CHECKPOINT_MODE: ${{ steps.review_mode.outputs.enabled == 'true' && github.event_name == 'pull_request' && inputs.prompt == '/review-pr' }}
+        OPENCODE_CHECKPOINT_HEAD: ${{ steps.checkpoint.outputs.head }}
         ACTION_PATH: ${{ github.action_path }}
         USE_BUNDLED_TOOLKIT: ${{ inputs.use-bundled-toolkit }}
         REVIEW_ONLY: ${{ steps.review_mode.outputs.enabled }}
         JOB_STARTED_AT: ${{ inputs.job-started-at }}
         GH_TOKEN: ${{ env.GH_TOKEN || env.GITHUB_TOKEN || '' }}
-      run: >
-        "${ACTION_PATH}/scripts/run-with-retry.sh"
+      run: |
+        usage_dir=""
+        if command -v python3 >/dev/null; then
+          if usage_dir="$(mktemp -d "${RUNNER_TEMP}/opencode-usage.XXXXXX")"; then
+            export OPENCODE_USAGE_DB="${usage_dir}/opencode.db"
+            export OPENCODE_USAGE_ATTEMPTS_FILE="${usage_dir}/attempts"
+          fi
+        fi
+        status=0
+        "${ACTION_PATH}/scripts/run-with-retry.sh" || status=$?
+        if [[ -n "${usage_dir}" ]]; then
+          python3 "${ACTION_PATH}/scripts/report-usage.py" "${OPENCODE_USAGE_DB}" "${OPENCODE_USAGE_ATTEMPTS_FILE}" ||
+            echo "::warning::Could not report OpenCode usage."
+          rm -rf -- "${usage_dir}" || true
+        fi
+        exit "${status}"
     - name: Remove no-findings review comments
-      if: success() && inputs.guard-path-leaks == 'true' && steps.review_mode.outputs.enabled == 'true'
+      if: success() && steps.run_opencode.outcome == 'success' && inputs.guard-path-leaks == 'true' && steps.review_mode.outputs.enabled == 'true'
       shell: bash -euo pipefail {0}
       env:
         REPOSITORY: ${{ github.repository }}
@@ -213,7 +248,7 @@ runs:
       run: >
         "${ACTION_PATH}/scripts/comment-guard.sh" suppress-clean
     - name: Guard against leaked path tokens
-      if: always() && inputs.guard-path-leaks == 'true'
+      if: always() && inputs.guard-path-leaks == 'true' && steps.checkpoint.outputs.skip != 'true'
       shell: bash -euo pipefail {0}
       env:
         REPOSITORY: ${{ github.repository }}
@@ -223,3 +258,27 @@ runs:
         USE_GITHUB_TOKEN: ${{ inputs.use-github-token }}
       run: >
         "${ACTION_PATH}/scripts/comment-guard.sh" verify
+    - name: Prepare completed review checkpoint
+      id: completed
+      if: >-
+        steps.run_opencode.outcome == 'success' && steps.review_mode.outputs.enabled == 'true'
+        && github.event_name == 'pull_request' && inputs.prompt == '/review-pr'
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        OPENCODE_VERSION: ${{ steps.version.outputs.opencode-version }}
+        MODEL_POLICY: ${{ inputs.model || inputs.models-review }}
+        VARIANT: ${{ inputs.variant }}
+      run: |
+        if command -v python3 >/dev/null; then
+          python3 "${ACTION_PATH}/scripts/review-checkpoint.py" save
+        fi
+    - name: Store completed review checkpoint
+      if: steps.completed.outputs.path != ''
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      with:
+        name: ${{ steps.completed.outputs.name }}
+        path: ${{ steps.completed.outputs.path }}
+        overwrite: true
+        retention-days: 14

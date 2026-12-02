@@ -136,7 +136,12 @@ case "${operation}" in
     opencode_review_verify_commit "${repo}" "${head_sha}" \
       || fail "Pinned PR commit cannot be read."
 
-    review_base="$(opencode_review_incremental_base "${repo}" "${number}" "${base_sha}")"
+    if [[ "${OPENCODE_CHECKPOINT_MODE:-false}" == "true" ]]; then
+      review_base="${OPENCODE_CHECKPOINT_HEAD:-${base_sha}}"
+      opencode_review_sha_is_valid "${review_base}" || fail "Invalid automatic review checkpoint."
+    else
+      review_base="$(opencode_review_incremental_base "${repo}" "${number}" "${base_sha}")"
+    fi
     if ! compare_metadata="$(gh api "repos/${repo}/compare/${review_base}...${head_sha}")"; then
       [[ "${review_base}" != "${base_sha}" ]] \
         || fail "Failed to read the pinned pull request comparison."
@@ -202,12 +207,20 @@ case "${operation}" in
     trusted_context="$(opencode_review_trusted_context)" \
       || fail "Pinned review context is unavailable or the pinned commit cannot be read."
     IFS=$'\t' read -r repo number _base_sha head_sha review_base <<< "${trusted_context}"
-    exec gh api -H 'Accept: application/vnd.github.diff' \
+    gh api -H 'Accept: application/vnd.github.diff' \
       "repos/${repo}/compare/${review_base}...${head_sha}"
+    if [[ "${OPENCODE_CHECKPOINT_MODE:-false}" == "true" ]]; then
+      cp -- "${context_file}" "${state_dir}/diff-read.json"
+    fi
     ;;
-  validate)
+  validate | complete)
     opencode_review_trusted_context > /dev/null \
       || fail "Pinned review context is unavailable or the pinned commit cannot be read."
+    if [[ "${operation}" == "complete" && "${OPENCODE_CHECKPOINT_MODE:-false}" == "true" ]]; then
+      cmp -s "${context_file}" "${state_dir}/diff-read.json" \
+        || fail "Read the pinned diff before recording full review coverage."
+      cp -- "${context_file}" "${state_dir}/completed.json"
+    fi
     ;;
   *) fail "Unsupported review-pr GitHub read operation." ;;
 esac

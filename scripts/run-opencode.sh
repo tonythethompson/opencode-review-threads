@@ -351,6 +351,10 @@ _opencode_run_main() {
   timeout_minutes="${TIMEOUT_MINUTES:?TIMEOUT_MINUTES is required}"
 
   opencode_configure_run
+  if [[ -n "${OPENCODE_USAGE_DB:-}" && -z "${OPENCODE_DB:-}" ]] &&
+    ! _opencode_data_has_account_db "${XDG_DATA_HOME:-${HOME}/.local/share}/opencode"; then
+    export OPENCODE_DB="${OPENCODE_USAGE_DB}"
+  fi
   output_file="$(mktemp)"
   trap 'rm -f "${output_file}"; [[ -z "${shim_dir:-}" ]] || rm -rf "${shim_dir}"' EXIT
   opencode_select_timeout_command "${timeout_minutes}"
@@ -366,6 +370,9 @@ _opencode_run_main() {
   fi
 
   set +e
+  if [[ -n "${OPENCODE_USAGE_ATTEMPTS_FILE:-}" ]]; then
+    printf '.' >> "${OPENCODE_USAGE_ATTEMPTS_FILE}" || true
+  fi
   if [[ -n "${shim_path}" ]]; then
     PATH="${shim_path}:${PATH}" \
       "${OPENCODE_TIMEOUT_COMMAND[@]}" opencode github run 2>&1 | tee "${output_file}"

@@ -75,11 +75,15 @@ If no finding can be anchored, the command returns a concise Markdown fallback i
 
 ## Incremental reviews
 
-When the pull request already carries a submitted review authored by `opencode-agent[bot]` or `github-actions[bot]`, the pinned diff covers only commits since that review's head commit instead of the full base-to-head range. The first run on a pull request reviews `base...head`; later runs review `last-reviewed...head`. Findings already posted on unchanged code therefore do not re-enter the next run's scope and are never re-raised.
+Automatic `/review-pr` runs use a checkpoint from a completed full-scope review, including clean results. The checkpoint is a 14-day workflow artifact authenticated with the existing `OPENCODE_API_KEY`. Restoration uses the workflow token with `actions: read`. Python 3 is required for checkpoint operations. The artifact stores snapshot identifiers and an authentication tag.
 
-The last-reviewed commit is read from the GitHub reviews API rather than from comments or repository state, so it cannot be spoofed by pull request content and it advances only when a review submission succeeds. Pending (never-submitted) reviews and reviews from other actors are ignored. If the previously reviewed commit is no longer comparable to the current head, for example after history rewrites, the run falls back to the full pull request range.
+A match on repository, workflow, PR number, base SHA, review policy, and head SHA skips inference. If the head advanced and the previously reviewed head is an ancestor, the review uses that earlier head as its diff base. An expired checkpoint, changed base or policy, rewritten history, or unavailable artifact falls back to the full PR diff. The checkpoint advances after a successful automatic review with full coverage. Interactive reviews continue to use previous submitted bot reviews for incremental scope.
 
-When the head commit was already reviewed, the incremental diff is empty and the run posts nothing.
+## Review depth and usage
+
+A change of at most two files and 60 changed lines can use one discovery worker when it covers a single low-risk behavior or contract. Riskier changes can use additional discovery workers. Material findings still require independent validation.
+
+The OpenCode step reports token usage and subagent sessions from a private, per-run database. It prints aggregate JSON to the log and step summary, with input, output, reasoning, cache read/write, and configured model identifiers when OpenCode records usage. Attempts and retries count new OpenCode invocations. Provider-internal retries and traffic that never reaches the database are outside these counters. Collection requires Python 3 and an OpenCode version with compatible SQLite usage data. When a runner has an existing OpenCode account database or a caller supplies `OPENCODE_DB`, the action preserves it and reports attempt counts only.
 
 ## Security
 

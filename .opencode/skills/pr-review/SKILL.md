@@ -27,7 +27,7 @@ bash "$HOME/.config/opencode/scripts/review-pr-gh.sh" context
 
 `context` pins the repository, PR, base SHA, head SHA, review-base SHA, metadata, and changed-file set outside the untrusted checkout. If it succeeds, every later read, validation, and submission stays bound to that snapshot even when the live PR advances; outdated rendering is acceptable because the reviewed commit is explicit. Fail closed on incomplete GitHub comparison data.
 
-When the PR already carries a review authored by `opencode-agent[bot]` or `github-actions[bot]`, `review_base` is that review's head commit instead of the PR base, so `diff` and `metadata` cover only commits since the previous review. Findings already posted on unchanged code are out of scope; never re-raise them. If the pinned diff is empty because the head was already reviewed, stop and emit only `<!-- opencode-review:clean -->`. Do not repeat earlier findings and do not describe the empty diff.
+The trusted helper selects the review base. An automatic review uses the verified full-review checkpoint, when available, or the PR base. Interactive reviews may use a previous submitted review. Findings already posted on unchanged code are out of scope. An empty pinned diff is a fully covered clean result; follow the completion step below.
 
 Read the snapshot only through:
 
@@ -57,7 +57,9 @@ Explicit aspects are hard scope constraints:
 - `simplify`: concrete behavior-preserving simplification under KISS, DRY, and YAGNI.
 - `all`, or no aspect: cover the baseline correctness, regression, tests, and documentation checks, then add only risk-driven lenses justified by the diff.
 
-For an unscoped review, create typically 2-6 discovery tasks; trivial low-risk changes may use one. Each task has a dynamic role name describing the actual risk under review, a bounded changed-file or behavior scope, one concrete hypothesis, and only the evidence needed to decide it. Do not create one worker per lens. Every changed file needs accountable coverage and every identified high-risk boundary needs focused inspection.
+For a small, low-risk diff, use exactly one discovery worker covering the whole diff. A small diff has at most two changed files and at most 60 added plus deleted lines. Use this path only when the changes share one clear behavior or contract, the diff is complete, and it has no material risk in areas such as trust boundaries, GitHub Actions or deployment configuration, migrations, concurrency, or public API compatibility. Escalate if discovery uncovers material cross-cutting risk or gaps in coverage.
+
+For broader reviews, typically use 2–6 discovery tasks. Give each task a dynamic role, a bounded scope, one concrete hypothesis, and only the evidence it needs. Use one task per distinct risk area and ensure every changed file has accountable coverage.
 
 ## 3. Discover candidates
 
@@ -79,7 +81,7 @@ Add another discovery worker only when evidence reveals a material unresolved bo
 
 ## 4. Validate independently
 
-Deduplicate candidates by root cause and assign stable IDs. Validate survivors with fresh `review-worker` Tasks; never reuse the discovery Task session for validation. Each validator receives a decision-complete packet:
+Deduplicate candidates by root cause, discard speculative or immaterial candidates, and assign stable IDs. Launch no validator for an empty candidate set. Validate material survivors with fresh `review-worker` Tasks. Never reuse the discovery Task session for validation. Batch related candidates into one validation task when they rely on the same evidence. Each validator receives a decision-complete packet:
 
 ```text
 TASK KIND: validation
@@ -111,15 +113,7 @@ The parent owns the final decision. Re-check survivors against the frozen diff, 
 
 Anchor every safely line-addressable finding inline on the frozen diff. Move genuine unanchorable cross-file findings or material verification notes to `summary_only`; never guess an anchor. If a suggestion block must be moved away from its own reported line, remove the suggestion block before submission.
 
-Before any PR-mode completion, including a clean result, run:
-
-```bash
-bash "$HOME/.config/opencode/scripts/review-pr-gh.sh" validate
-```
-
-If no confirmed findings or material verification notes remain, your entire final message must be exactly `<!-- opencode-review:clean -->` and nothing else. Do not submit an empty review. Do not summarize the diff, list what you checked, or say that no code changes are needed. `opencode github run` posts that message, and the action deletes it so a clean review leaves the pull request unchanged.
-
-If confirmed findings or material verification notes remain but none has a valid inline anchor, return a concise markdown summary after snapshot validation and do not write `initial.json` or call the submission helper.
+When no findings have a valid inline anchor, go directly to completion. Put any remaining findings or material verification notes in a concise markdown summary. Do not write `initial.json` or call the submission helper on this path.
 
 ## 6. Submit through the trusted helper
 
@@ -163,6 +157,18 @@ bash "$HOME/.config/opencode/scripts/review-pr-submit.sh" update
 
 The trusted helper derives repository, PR, pinned commit, review ID, endpoint, and authentication from trusted state; never pass or override them. If GitHub rejects an inline anchor at the API, fail rather than retrying with a different publication path; rejections the helper raises before posting may be fixed and resubmitted as described above.
 
-Your final assistant output is the canonical review summary; the action posts it as a follow-up comment on the pull request, after the review and its threads. That comment exists only when you submitted a review or you are returning an unanchored-findings summary. A clean result uses the sentinel above and must not include this index. Keep a findings summary an index, never a restatement: open with a link to the submitted review (the `submit-initial` response carries its `html_url`) and a one-line overall assessment; then one line per inline finding with file:line, severity, and short title, without repeating finding bodies; then an "Out of diff" section listing any `summary_only` findings and material verification notes with the file(s)/line(s) they cover. Since the review body stays a stub, this comment is the only place the summary appears and must stand alone.
+Your final assistant output is the canonical review summary. The action posts it as a follow-up comment on the pull request, after the review and its threads. Open with a link to the submitted review (the `submit-initial` response carries its `html_url`) and a one-line overall assessment. For each inline finding, give the file, line, severity, and short title. Use an "Out of diff" section for `summary_only` findings and material verification notes, with the files and lines they cover.
+
+## 7. Complete the review
+
+Immediately before the final PR-mode response, record full coverage only if you reviewed every changed file, completed material validations, and made any required inline submission:
+
+```bash
+bash "$HOME/.config/opencode/scripts/review-pr-gh.sh" complete
+```
+
+When coverage is partial, call `validate` instead of `complete` and name the uncovered scope in the summary. A partial review cannot return the clean marker.
+
+For a fully covered review with no confirmed findings or material verification notes, your entire final message must be exactly `<!-- opencode-review:clean -->`. Do not submit an empty review. `opencode github run` posts the marker, and the action deletes it.
 
 Do not clean, reset, restore, stash, commit, push, install dependencies, or run repository QA/format/generation commands as part of review.
