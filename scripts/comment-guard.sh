@@ -110,7 +110,7 @@ opencode_comment_is_clean_bill() {
   if grep -q 'pullrequestreview-' <<< "${body}"; then
     return 1
   fi
-  if grep -Eq '\*\*(critical|important|suggestion)' <<< "${body}"; then
+  if grep -Eq '\*\*(critical|important|suggestion|needs-human)' <<< "${body}"; then
     return 1
   fi
   if grep -Eq '^[[:space:]]*<!--[[:space:]]*opencode-review:clean[[:space:]]-->[[:space:]]*$' <<< "${body}"; then

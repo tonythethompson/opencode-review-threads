@@ -638,6 +638,15 @@ EOF
   [[ "${output}" == *"must begin with a severity and reviewer source"* ]]
 }
 
+@test "validation accepts a needs-human severity prefix" {
+  prepare_state
+  printf '%s\n' '{"body":"Review","comments":[{"path":"x","line":1,"side":"RIGHT","body":"**needs-human · index-readiness reviewer**\n\nConfirm whether operators create indexes outside the importer."}]}' > "${fake_home}/.config/opencode/review-state/initial.json"
+
+  run env HOME="${fake_home}" bash "${submit}" validate-initial
+
+  [ "${status}" -eq 0 ]
+}
+
 @test "validation rejects an unrecognized severity name" {
   prepare_state
   printf '%s\n' '{"body":"Review","comments":[{"path":"x","line":1,"side":"RIGHT","body":"**foo · bar**\n\nfinding"}]}' > "${fake_home}/.config/opencode/review-state/initial.json"

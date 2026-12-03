@@ -111,18 +111,18 @@ Apply concise gates: security needs a concrete trust-boundary/source-control-sin
 
 The parent owns the final decision. Re-check survivors against the frozen diff, remove duplicates and already-covered feedback, and drop stale, speculative, low-confidence, style-only, or unrelated pre-existing issues.
 
-Anchor every safely line-addressable finding inline on the frozen diff. Move genuine unanchorable cross-file findings or material verification notes to `summary_only`; never guess an anchor. If a suggestion block must be moved away from its own reported line, remove the suggestion block before submission.
+Anchor every safely line-addressable `confirmed` finding and `needs-human` verification note inline on the frozen diff. Move only genuine unanchorable cross-file or out-of-diff findings and verification notes to `summary_only`; never guess an anchor. If a suggestion block must be moved away from its own reported line, remove the suggestion block before submission.
 
 When no findings have a valid inline anchor, go directly to completion. Put any remaining findings or material verification notes in a concise markdown summary. Do not write `initial.json` or call the submission helper on this path.
 
 ## 6. Submit through the trusted helper
 
-If at least one valid inline anchor remains, every anchorable confirmed finding must be submitted in the `comments` array; never return anchorable findings only as top-level assistant text.
+If at least one valid inline anchor remains, every anchorable `confirmed` finding and `needs-human` verification note must be submitted in the `comments` array; never return anchorable items only as top-level assistant text.
 
-Write only `$HOME/.config/opencode/review-state/initial.json` as `{body, comments}`. The helper supplies the trusted commit and review event. `body` is a single short header line such as `Automated review: <N> inline finding(s); the summary follows as a comment.` It never carries the findings index, finding text, or verification notes. The action posts your final assistant output as a separate pull request comment, so a summary in `body` would duplicate it and sandwich the threads between near-identical texts. Normalize each published inline severity to exactly `critical`, `important`, or `suggestion`. Every inline comment body must begin:
+Write only `$HOME/.config/opencode/review-state/initial.json` as `{body, comments}`. The helper supplies the trusted commit and review event. `body` is a single short header line such as `Automated review: <N> inline finding(s); the summary follows as a comment.` It never carries the findings index, finding text, or verification notes. The action posts your final assistant output as a separate pull request comment, so a summary in `body` would duplicate it and sandwich the threads between near-identical texts. Normalize each published inline severity to exactly `critical`, `important`, `suggestion`, or `needs-human`. Every inline comment body must begin:
 
 ```text
-**<critical|important|suggestion> · <dynamic-role>**
+**<critical|important|suggestion|needs-human> · <dynamic-role>**
 
 <concise finding>
 ```
@@ -157,7 +157,7 @@ bash "$HOME/.config/opencode/scripts/review-pr-submit.sh" update
 
 The trusted helper derives repository, PR, pinned commit, review ID, endpoint, and authentication from trusted state; never pass or override them. If GitHub rejects an inline anchor at the API, fail rather than retrying with a different publication path; rejections the helper raises before posting may be fixed and resubmitted as described above.
 
-Your final assistant output is the canonical review summary. The action posts it as a follow-up comment on the pull request, after the review and its threads. Open with a link to the submitted review (the `submit-initial` response carries its `html_url`) and a one-line overall assessment. For each inline finding, give the file, line, severity, and short title. Use an "Out of diff" section for `summary_only` findings and material verification notes, with the files and lines they cover.
+Your final assistant output is the canonical review summary. The action posts it as a follow-up comment on the pull request, after the review and its threads. Open with a link to the submitted review (the `submit-initial` response carries its `html_url`) and a one-line overall assessment. For each inline finding, give the file, line, severity, and short title. Use an "Out of diff" section only for genuinely unanchorable `summary_only` findings and verification notes, with the files and lines they cover.
 
 ## 7. Complete the review
 

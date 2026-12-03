@@ -183,6 +183,15 @@ EOF
   [ ! -s "${FAKE_DELETED}" ]
 }
 
+@test "suppress-clean keeps a needs-human summary even if it mentions no noteworthy issues" {
+  "${guard_script}" snapshot
+  printf '[{"id":11,"body":"old","created_at":"2000-01-01T00:00:00Z","user":{"login":"human"}},{"id":38,"body":"No noteworthy issues found, except one verification item:\\n\\n**needs-human · ops reviewer**\\n\\nConfirm production index state.","created_at":"2999-01-01T00:00:00Z","user":{"login":"opencode-agent[bot]"}}]\n' > "${FAKE_ISSUE_COMMENTS}"
+  run "${guard_script}" suppress-clean
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"No no-findings review comments to remove"* ]]
+  [ ! -s "${FAKE_DELETED}" ]
+}
+
 @test "suppress-clean ignores a clean comment from another author" {
   "${guard_script}" snapshot
   printf 'cached-app-tok\n' > "${TMPDIR}/opencode-app-token.${GITHUB_RUN_ID}"
