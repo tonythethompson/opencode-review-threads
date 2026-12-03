@@ -59,7 +59,7 @@ validate_initial_payload() {
       || fail "Invalid initial review payload: comment ${index} body must be a nonempty string."
     jq -e --argjson index "${index}" '
       .comments[$index].body
-      | test("^\\*\\*(critical|important|suggestion) · [^*\\r\\n]+\\*\\*\\n\\n."; "s")
+      | test("^\\*\\*(critical|important|suggestion|needs-human) · [^*\\r\\n]+\\*\\*\\n\\n."; "s")
     ' "${initial_payload}" > /dev/null \
       || fail "Invalid initial review payload: comment ${index} body must begin with a severity and reviewer source."
     jq -e --argjson index "${index}" '.comments[$index].path | type == "string" and length > 0' "${initial_payload}" > /dev/null \

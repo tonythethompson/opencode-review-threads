@@ -65,7 +65,7 @@ The parent primary agent retains the full pull request context for anchoring and
 3. deduplicates candidates by root cause
 4. validates candidates independently as `confirmed`, `rejected`, or `needs-human`
 5. arbitrates confirmed findings against the captured diff
-6. posts anchorable confirmed findings as inline review comments and keeps genuine unanchorable findings in the review body
+6. posts anchorable `confirmed` findings and `needs-human` verification notes as inline review comments and keeps genuine unanchorable items in the summary comment
 
 A successful run validates the complete payload without a GitHub write, then creates one structured GitHub review and updates its body with the workflow run link. The validated payload is sealed against later edits, and the live initial submission can be attempted only once per run. `/review-pr` does not post through `gh pr comment` or the issue comment API.
 
