@@ -31,6 +31,8 @@ def policy_version():
     paths = [ACTION_PATH / "action.yml", Path(__file__)]
     paths.extend(sorted(path for path in (ACTION_PATH / ".opencode").rglob("*") if path.is_file()))
     settings = [os.environ.get(name) for name in ("OPENCODE_VERSION", "MODEL_POLICY", "VARIANT")]
+    if "console-fireworks-ai" in (os.environ.get("MODEL_POLICY") or ""):
+        settings.append(os.environ.get("CONSOLE_CONNECTION_ID"))
     digest = hashlib.sha256(json_bytes(settings))
     for path in paths:
         digest.update(hashlib.sha256(path.read_bytes()).digest())

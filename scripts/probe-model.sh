@@ -241,8 +241,9 @@ opencode_probe_instructions() {
 opencode_emit_config() {
   local model="${1}" custom_models="${2:-}" instructions="${3}"
   local base="${OPENCODE_CONFIG_CONTENT:-"{}"}" console_provider='null'
-  local console_connection="${CONSOLE_CONNECTION_ID:-}"
+  local console_connection=''
   if [[ "${model}" == console-fireworks-ai/* ]]; then
+    console_connection="${CONSOLE_CONNECTION_ID:-}"
     # The connection ID selects the Console endpoint. Accept only the ID shape
     # and build the URL under a fixed prefix so it cannot redirect the key.
     if [[ -n "${console_connection}" && ! "${console_connection}" =~ ^conn_[A-Za-z0-9]{1,64}$ ]]; then
@@ -252,19 +253,19 @@ opencode_emit_config() {
     # Read the trusted bundle so the selected provider is available even when
     # project config is disabled or the runner has an older installed config.
     # shellcheck disable=SC2153 # ACTION_PATH is provided by the action environment
+    # A model the bundle does not declare is not an error: the caller may have
+    # registered it in OPENCODE_CONFIG_CONTENT, so emit no bundled override.
     console_provider="$(opencode_jsonc_to_json < "${ACTION_PATH}/.opencode/opencode.jsonc" \
-      | jq -ce --arg id "${model#*/}" --arg conn "${console_connection}" '
-          .provider["console-fireworks-ai"]
-          | select(.models[$id] != null)
-          | if $conn != "" then
-              .options.baseURL = "https://opencode.ai/inference/custom/" + $conn
-            else . end')" || return 1
+      | jq -c --arg id "${model#*/}" '
+          .provider["console-fireworks-ai"] | select(.models[$id] != null)')" || return 1
+    [[ -n "${console_provider}" ]] || console_provider='null'
   fi
   jq -n \
     --arg model "${model}" \
     --arg custom "${custom_models}" \
     --arg instructions "${instructions}" \
     --argjson console_provider "${console_provider}" \
+    --arg console_connection "${console_connection}" \
     --argjson base "${base}" '
     ($instructions | split(" ") | map(select(length > 0))) as $instr
     | ($custom | split(" ") | map(select(length > 0))
@@ -306,7 +307,13 @@ opencode_emit_config() {
         else . end) as $emitted
     | ($base * $emitted)
     | if $console_provider != null then
-        .provider["console-fireworks-ai"] = $console_provider
+        # Bundled definition supplies defaults; explicit caller settings win.
+        .provider["console-fireworks-ai"] =
+          ($console_provider * (.provider["console-fireworks-ai"] // {}))
+      else . end
+    | if $console_connection != "" and .provider["console-fireworks-ai"] != null then
+        .provider["console-fireworks-ai"].options.baseURL =
+          "https://opencode.ai/inference/custom/" + $console_connection
       else . end
     | .instructions = ((($base.instructions // []) + $instr) + $instr | unique)
     | . + { "$schema": "https://opencode.ai/config.json" }'

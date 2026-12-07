@@ -66,6 +66,53 @@ setup() {
   [ "${status}" -eq 0 ]
 }
 
+@test "Console selection of a model the bundle does not declare keeps the caller registration" {
+  run env ACTION_PATH="${repo_root}" \
+    MODEL=console-fireworks-ai/custom \
+    OPENCODE_CONFIG_CONTENT='{"provider":{"console-fireworks-ai":{"options":{"baseURL":"https://opencode.ai/inference/custom/conn_Caller"},"models":{"custom":{"name":"Custom"}}}}}' \
+    RUNNER_TEMP="${BATS_TEST_TMPDIR}" GITHUB_ENV="${BATS_TEST_TMPDIR}/env" \
+    GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output" bash "${probe_script}"
+  [ "${status}" -eq 0 ]
+
+  run jq -e '
+    .provider["console-fireworks-ai"] | (
+      .options.baseURL == "https://opencode.ai/inference/custom/conn_Caller"
+      and .models.custom.name == "Custom"
+      and (.models | has("auto") | not)
+    )
+  ' "${BATS_TEST_TMPDIR}/opencode-probe-config.json"
+  [ "${status}" -eq 0 ]
+}
+
+@test "Caller provider settings take precedence over the bundled Console defaults" {
+  run env ACTION_PATH="${repo_root}" \
+    MODEL=console-fireworks-ai/auto \
+    OPENCODE_CONFIG_CONTENT='{"provider":{"console-fireworks-ai":{"options":{"baseURL":"https://opencode.ai/inference/custom/conn_Caller"}}}}' \
+    RUNNER_TEMP="${BATS_TEST_TMPDIR}" GITHUB_ENV="${BATS_TEST_TMPDIR}/env" \
+    GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output" bash "${probe_script}"
+  [ "${status}" -eq 0 ]
+
+  run jq -e '
+    .provider["console-fireworks-ai"] | (
+      .options.baseURL == "https://opencode.ai/inference/custom/conn_Caller"
+      and .options.apiKey == "{env:OPENCODE_API_KEY}"
+      and .npm == "@ai-sdk/openai-compatible"
+      and .models.auto.name == "Nexus Auto"
+    )
+  ' "${BATS_TEST_TMPDIR}/opencode-probe-config.json"
+  [ "${status}" -eq 0 ]
+
+  run env ACTION_PATH="${repo_root}" \
+    MODEL=console-fireworks-ai/auto CONSOLE_CONNECTION_ID=conn_Explicit \
+    OPENCODE_CONFIG_CONTENT='{"provider":{"console-fireworks-ai":{"options":{"baseURL":"https://opencode.ai/inference/custom/conn_Caller"}}}}' \
+    RUNNER_TEMP="${BATS_TEST_TMPDIR}" GITHUB_ENV="${BATS_TEST_TMPDIR}/env2" \
+    GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output2" bash "${probe_script}"
+  [ "${status}" -eq 0 ]
+  run jq -e '.provider["console-fireworks-ai"].options.baseURL == "https://opencode.ai/inference/custom/conn_Explicit"' \
+    "${BATS_TEST_TMPDIR}/opencode-probe-config.json"
+  [ "${status}" -eq 0 ]
+}
+
 @test "Console connection ID input is ignored for other providers" {
   run env ACTION_PATH="${repo_root}"     MODEL=opencode-go/kimi-k3 CONSOLE_CONNECTION_ID=not-a-valid-id     RUNNER_TEMP="${BATS_TEST_TMPDIR}" GITHUB_ENV="${BATS_TEST_TMPDIR}/env"     GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output" bash "${probe_script}"
   [ "${status}" -eq 0 ]

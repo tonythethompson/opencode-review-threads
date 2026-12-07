@@ -94,7 +94,7 @@ Set `model` to a `provider/model` value and pass the corresponding API key:
 | OpenAI           | `openai/gpt-5.6-sol`         | `OPENAI_API_KEY`     |
 | Custom provider  | `myprovider/my-model`        | Provider-specific    |
 
-The bundled `console-fireworks-ai` provider sends requests through OpenCode Console, authenticated with `OPENCODE_API_KEY`. Its Console connection forwards to Fireworks at `https://api.fireworks.ai/inference/v1`. Console API keys work in only one workspace, so callers outside the bundled connection's workspace set `console-connection-id` to their own connection ID (`conn_...`); the action builds the endpoint under `https://opencode.ai/inference/custom/` and `OPENCODE_API_KEY` must belong to the same workspace. For other custom providers, see [Custom providers](docs/custom-providers.md).
+The bundled `console-fireworks-ai` provider is available in releases after v1.6.0 (or the matching commit on `main`); the v1.6.0 pin shown in the examples does not include it. It sends requests through OpenCode Console, authenticated with `OPENCODE_API_KEY`. Its Console connection forwards to Fireworks at `https://api.fireworks.ai/inference/v1`. Console API keys work in only one workspace, so callers outside the bundled connection's workspace set `console-connection-id` to their own connection ID (`conn_...`); the action builds the endpoint under `https://opencode.ai/inference/custom/` and `OPENCODE_API_KEY` must belong to the same workspace. For other custom providers, see [Custom providers](docs/custom-providers.md).
 
 ### Model probe chains
 

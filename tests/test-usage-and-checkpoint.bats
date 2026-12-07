@@ -111,6 +111,27 @@ zip_fixture() {
   [ ! -s "${GITHUB_OUTPUT}" ]
 }
 
+@test "checkpoint is invalidated when the Console connection changes" {
+  export MODEL_POLICY=console-fireworks-ai/auto CONSOLE_CONNECTION_ID=conn_First
+  save_fixture
+  zip_fixture
+  run env CONSOLE_CONNECTION_ID=conn_Second python3 "${checkpoint}" restore
+  [ "${status}" -eq 0 ]
+  [ ! -s "${GITHUB_OUTPUT}" ]
+  run python3 "${checkpoint}" restore
+  [ "${status}" -eq 0 ]
+  grep -qx 'skip=true' "${GITHUB_OUTPUT}"
+}
+
+@test "checkpoint ignores the Console connection for other model policies" {
+  export MODEL_POLICY=opencode-go/kimi-k3 CONSOLE_CONNECTION_ID=conn_First
+  save_fixture
+  zip_fixture
+  run env CONSOLE_CONNECTION_ID=conn_Second python3 "${checkpoint}" restore
+  [ "${status}" -eq 0 ]
+  grep -qx 'skip=true' "${GITHUB_OUTPUT}"
+}
+
 @test "usage aggregates multiple models and child sessions and emits only counters" {
   db="${RUNNER_TEMP}/opencode.db"
   printf '..' > "${RUNNER_TEMP}/attempts"

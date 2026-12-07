@@ -144,6 +144,7 @@ runs:
         OPENCODE_VERSION: ${{ steps.version.outputs.opencode-version }}
         MODEL_POLICY: ${{ inputs.model || inputs.models-review }}
         VARIANT: ${{ inputs.variant }}
+        CONSOLE_CONNECTION_ID: ${{ inputs.console-connection-id }}
       run: |
         if command -v python3 >/dev/null; then
           python3 "${ACTION_PATH}/scripts/review-checkpoint.py" restore
@@ -275,6 +276,7 @@ runs:
         OPENCODE_VERSION: ${{ steps.version.outputs.opencode-version }}
         MODEL_POLICY: ${{ inputs.model || inputs.models-review }}
         VARIANT: ${{ inputs.variant }}
+        CONSOLE_CONNECTION_ID: ${{ inputs.console-connection-id }}
       run: |
         if command -v python3 >/dev/null; then
           python3 "${ACTION_PATH}/scripts/review-checkpoint.py" save
