@@ -27,8 +27,22 @@ def signature(record, key):
     return hmac.new(key, b"opencode-review-checkpoint-v1\0" + json_bytes(record), hashlib.sha256).hexdigest()
 
 
-def normalize_provider(text):
-    return json_bytes(json.loads(text)).decode() if text else ""
+def canonical_provider(provider):
+    # jq and Python render some values differently (1.0 vs 1, and jq drops null
+    # or false provider entries), so reduce both sides to one canonical form.
+    if provider is None or provider is False:
+        return ""
+
+    def canon(value):
+        if isinstance(value, float) and value.is_integer():
+            return int(value)
+        if isinstance(value, dict):
+            return {key: canon(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [canon(item) for item in value]
+        return value
+
+    return json_bytes(canon(provider)).decode()
 
 
 def caller_console_provider():
@@ -36,16 +50,13 @@ def caller_console_provider():
     # replaces OPENCODE_CONFIG_CONTENT with the merged config; before the probe
     # runs, the caller's own config is still in place.
     saved = os.environ.get("OPENCODE_CALLER_CONSOLE_PROVIDER")
-    if saved is None:
-        try:
-            provider = json.loads(os.environ.get("OPENCODE_CONFIG_CONTENT") or "{}")["provider"]["console-fireworks-ai"]
-        except (KeyError, TypeError, ValueError):
-            return ""
-        return json_bytes(provider).decode()
     try:
-        return normalize_provider(saved)
-    except ValueError:
-        return saved
+        if saved is None:
+            config = json.loads(os.environ.get("OPENCODE_CONFIG_CONTENT") or "{}")
+            return canonical_provider(config["provider"]["console-fireworks-ai"])
+        return canonical_provider(json.loads(saved) if saved else None)
+    except (KeyError, TypeError, ValueError):
+        return saved or ""
 
 
 def policy_version():

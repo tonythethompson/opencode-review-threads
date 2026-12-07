@@ -150,6 +150,22 @@ zip_fixture() {
   grep -qx 'skip=true' "${GITHUB_OUTPUT}"
 }
 
+@test "checkpoint policy treats jq and Python renderings of the same Console settings as equal" {
+  MODEL_POLICY=console-fireworks-ai/auto     OPENCODE_CONFIG_CONTENT='{"model":"merged"}'     OPENCODE_CALLER_CONSOLE_PROVIDER='{"options":{"timeout":1}}'     save_fixture
+  zip_fixture
+  run env MODEL_POLICY=console-fireworks-ai/auto     OPENCODE_CONFIG_CONTENT='{"provider":{"console-fireworks-ai":{"options":{"timeout":1.0}}}}'     python3 "${checkpoint}" restore
+  [ "${status}" -eq 0 ]
+  grep -qx 'skip=true' "${GITHUB_OUTPUT}"
+}
+
+@test "checkpoint policy treats an explicit null Console provider as no override" {
+  MODEL_POLICY=console-fireworks-ai/auto     OPENCODE_CONFIG_CONTENT='{"model":"merged"}'     OPENCODE_CALLER_CONSOLE_PROVIDER=''     save_fixture
+  zip_fixture
+  run env MODEL_POLICY=console-fireworks-ai/auto     OPENCODE_CONFIG_CONTENT='{"provider":{"console-fireworks-ai":null}}'     python3 "${checkpoint}" restore
+  [ "${status}" -eq 0 ]
+  grep -qx 'skip=true' "${GITHUB_OUTPUT}"
+}
+
 @test "usage aggregates multiple models and child sessions and emits only counters" {
   db="${RUNNER_TEMP}/opencode.db"
   printf '..' > "${RUNNER_TEMP}/attempts"
