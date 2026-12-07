@@ -48,7 +48,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Run OpenCode
-        uses: tonythethompson/opencode-review-threads@e4ebbcfd7fa7ff642c32367b5817d7ef304cd1d8  # v1.4.2
+        uses: tonythethompson/opencode-review-threads@60b758e085ed77e4d0f6f8c1ab8524b03691d95f  # v1.6.0
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
