@@ -34,7 +34,7 @@
 #          GOOGLE_GENERATIVE_AI_API_KEY, GEMINI_API_KEY, GOOGLE_API_KEY,
 #          GROQ_API_KEY, MISTRAL_API_KEY, DEEPSEEK_API_KEY, XAI_API_KEY,
 #          CEREBRAS_API_KEY, MOONSHOT_API_KEY, MODEL_API_KEY), ACTION_PATH,
-#          GITHUB_WORKSPACE, CONSOLE_CONNECTION_ID (optional Console
+#          GITHUB_WORKSPACE, REVIEW_ONLY, CONSOLE_CONNECTION_ID (optional Console
 #          connection ID for console-fireworks-ai models),
 #          RUNNER_TEMP, OPENCODE_CONFIG_CONTENT (optional caller-provided base
 #          config that the emitted config is merged over)
@@ -244,6 +244,12 @@ opencode_emit_config() {
   local console_connection='' bundle_json
   if [[ "${model}" == console-fireworks-ai/* ]]; then
     console_connection="${CONSOLE_CONNECTION_ID:-}"
+    # Isolated reviews re-import this config, so they use the trusted bundled
+    # provider (plus the validated connection ID) and ignore any caller-defined
+    # endpoint or other Console provider settings.
+    if [[ "${REVIEW_ONLY:-false}" == "true" ]]; then
+      base="$(jq -c 'del(.provider["console-fireworks-ai"])' <<< "${base}")" || return 1
+    fi
     # The connection ID selects the Console endpoint. Accept only the ID shape
     # and build the URL under a fixed prefix so it cannot redirect the key.
     if [[ -n "${console_connection}" && ! "${console_connection}" =~ ^conn_[A-Za-z0-9]{1,64}$ ]]; then

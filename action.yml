@@ -169,6 +169,7 @@ runs:
         MODELS_FIX: ${{ inputs.models-fix }}
         USE_BUNDLED_TOOLKIT: ${{ inputs.use-bundled-toolkit }}
         CONSOLE_CONNECTION_ID: ${{ inputs.console-connection-id }}
+        REVIEW_ONLY: ${{ steps.review_mode.outputs.enabled }}
         ACTION_PATH: ${{ github.action_path }}
       run: >
         "${ACTION_PATH}/scripts/probe-model.sh"
