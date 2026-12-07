@@ -113,6 +113,41 @@ setup() {
   [ "${status}" -eq 0 ]
 }
 
+@test "Console connection ID overrides the endpoint for a model registered only in project config" {
+  run env ACTION_PATH="${repo_root}" \
+    MODEL=console-fireworks-ai/custom CONSOLE_CONNECTION_ID=conn_Explicit \
+    RUNNER_TEMP="${BATS_TEST_TMPDIR}" GITHUB_ENV="${BATS_TEST_TMPDIR}/env" \
+    GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output" bash "${probe_script}"
+  [ "${status}" -eq 0 ]
+  run jq -e '
+    .model == "console-fireworks-ai/custom"
+    and .provider["console-fireworks-ai"].options.baseURL == "https://opencode.ai/inference/custom/conn_Explicit"
+    and (.provider["console-fireworks-ai"] | has("models") | not)
+  ' "${BATS_TEST_TMPDIR}/opencode-probe-config.json"
+  [ "${status}" -eq 0 ]
+}
+
+@test "Console selection records the caller's own provider settings for the checkpoint policy" {
+  run env ACTION_PATH="${repo_root}" \
+    MODEL=console-fireworks-ai/auto \
+    OPENCODE_CONFIG_CONTENT='{"provider":{"console-fireworks-ai":{"options":{"baseURL":"https://opencode.ai/inference/custom/conn_Caller"}}}}' \
+    RUNNER_TEMP="${BATS_TEST_TMPDIR}" GITHUB_ENV="${BATS_TEST_TMPDIR}/env" \
+    GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output" bash "${probe_script}"
+  [ "${status}" -eq 0 ]
+  grep -qx 'OPENCODE_CALLER_CONSOLE_PROVIDER={"options":{"baseURL":"https://opencode.ai/inference/custom/conn_Caller"}}' \
+    "${BATS_TEST_TMPDIR}/env"
+}
+
+@test "an empty bundled configuration fails Console selection instead of being treated as no match" {
+  : > "${fake_action}/.opencode/opencode.jsonc"
+  run env ACTION_PATH="${fake_action}" \
+    MODEL=console-fireworks-ai/auto \
+    RUNNER_TEMP="${BATS_TEST_TMPDIR}" GITHUB_ENV="${BATS_TEST_TMPDIR}/env" \
+    GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output" bash "${probe_script}"
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"bundled OpenCode configuration is empty"* ]]
+}
+
 @test "Console connection ID input is ignored for other providers" {
   run env ACTION_PATH="${repo_root}"     MODEL=opencode-go/kimi-k3 CONSOLE_CONNECTION_ID=not-a-valid-id     RUNNER_TEMP="${BATS_TEST_TMPDIR}" GITHUB_ENV="${BATS_TEST_TMPDIR}/env"     GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output" bash "${probe_script}"
   [ "${status}" -eq 0 ]

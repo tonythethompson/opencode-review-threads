@@ -27,12 +27,38 @@ def signature(record, key):
     return hmac.new(key, b"opencode-review-checkpoint-v1\0" + json_bytes(record), hashlib.sha256).hexdigest()
 
 
+def normalize_provider(text):
+    return json_bytes(json.loads(text)).decode() if text else ""
+
+
+def caller_console_provider():
+    # The probe step records the caller's Console provider settings before it
+    # replaces OPENCODE_CONFIG_CONTENT with the merged config; before the probe
+    # runs, the caller's own config is still in place.
+    saved = os.environ.get("OPENCODE_CALLER_CONSOLE_PROVIDER")
+    if saved is None:
+        try:
+            provider = json.loads(os.environ.get("OPENCODE_CONFIG_CONTENT") or "{}")["provider"]["console-fireworks-ai"]
+        except (KeyError, TypeError, ValueError):
+            return ""
+        return json_bytes(provider).decode()
+    try:
+        return normalize_provider(saved)
+    except ValueError:
+        return saved
+
+
 def policy_version():
     paths = [ACTION_PATH / "action.yml", Path(__file__)]
     paths.extend(sorted(path for path in (ACTION_PATH / ".opencode").rglob("*") if path.is_file()))
     settings = [os.environ.get(name) for name in ("OPENCODE_VERSION", "MODEL_POLICY", "VARIANT")]
     if "console-fireworks-ai" in (os.environ.get("MODEL_POLICY") or ""):
-        settings.append(os.environ.get("CONSOLE_CONNECTION_ID"))
+        inline = hmac.new(
+            os.environ.get("OPENCODE_API_KEY", "").encode(),
+            b"opencode-console-provider-v1\0" + caller_console_provider().encode(),
+            hashlib.sha256,
+        ).hexdigest()
+        settings.append([os.environ.get("CONSOLE_CONNECTION_ID"), inline])
     digest = hashlib.sha256(json_bytes(settings))
     for path in paths:
         digest.update(hashlib.sha256(path.read_bytes()).digest())

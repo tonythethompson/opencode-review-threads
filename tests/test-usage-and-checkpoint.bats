@@ -112,22 +112,40 @@ zip_fixture() {
 }
 
 @test "checkpoint is invalidated when the Console connection changes" {
-  export MODEL_POLICY=console-fireworks-ai/auto CONSOLE_CONNECTION_ID=conn_First
-  save_fixture
+  MODEL_POLICY=console-fireworks-ai/auto CONSOLE_CONNECTION_ID=conn_First save_fixture
   zip_fixture
-  run env CONSOLE_CONNECTION_ID=conn_Second python3 "${checkpoint}" restore
+  run env MODEL_POLICY=console-fireworks-ai/auto CONSOLE_CONNECTION_ID=conn_Second python3 "${checkpoint}" restore
   [ "${status}" -eq 0 ]
   [ ! -s "${GITHUB_OUTPUT}" ]
-  run python3 "${checkpoint}" restore
+  run env MODEL_POLICY=console-fireworks-ai/auto CONSOLE_CONNECTION_ID=conn_First python3 "${checkpoint}" restore
   [ "${status}" -eq 0 ]
   grep -qx 'skip=true' "${GITHUB_OUTPUT}"
 }
 
 @test "checkpoint ignores the Console connection for other model policies" {
-  export MODEL_POLICY=opencode-go/kimi-k3 CONSOLE_CONNECTION_ID=conn_First
-  save_fixture
+  MODEL_POLICY=opencode-go/kimi-k3 CONSOLE_CONNECTION_ID=conn_First save_fixture
   zip_fixture
-  run env CONSOLE_CONNECTION_ID=conn_Second python3 "${checkpoint}" restore
+  run env MODEL_POLICY=opencode-go/kimi-k3 CONSOLE_CONNECTION_ID=conn_Second python3 "${checkpoint}" restore
+  [ "${status}" -eq 0 ]
+  grep -qx 'skip=true' "${GITHUB_OUTPUT}"
+}
+
+@test "checkpoint is invalidated when only the inline Console provider settings change" {
+  first='{"provider":{"console-fireworks-ai":{"options":{"baseURL":"https://opencode.ai/inference/custom/conn_First"}}}}'
+  second='{"provider":{"console-fireworks-ai":{"options":{"baseURL":"https://opencode.ai/inference/custom/conn_Second"}}}}'
+  # The save step runs after the probe: the config is merged and the probe
+  # recorded the caller's own Console provider settings.
+  MODEL_POLICY=console-fireworks-ai/auto \
+    OPENCODE_CONFIG_CONTENT='{"provider":{"console-fireworks-ai":{"npm":"merged"}}}' \
+    OPENCODE_CALLER_CONSOLE_PROVIDER='{ "options" : {"baseURL":"https://opencode.ai/inference/custom/conn_First"} }' \
+    save_fixture
+  zip_fixture
+  run env MODEL_POLICY=console-fireworks-ai/auto OPENCODE_CONFIG_CONTENT="${second}" \
+    python3 "${checkpoint}" restore
+  [ "${status}" -eq 0 ]
+  [ ! -s "${GITHUB_OUTPUT}" ]
+  run env MODEL_POLICY=console-fireworks-ai/auto OPENCODE_CONFIG_CONTENT="${first}" \
+    python3 "${checkpoint}" restore
   [ "${status}" -eq 0 ]
   grep -qx 'skip=true' "${GITHUB_OUTPUT}"
 }
