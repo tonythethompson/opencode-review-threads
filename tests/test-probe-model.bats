@@ -52,6 +52,34 @@ setup() {
   [ "${status}" -eq 0 ]
 }
 
+@test "Console connection ID input overrides only the endpoint of the bundled provider" {
+  run env ACTION_PATH="${repo_root}"     MODEL=console-fireworks-ai/auto CONSOLE_CONNECTION_ID=conn_01TESTWORKSPACE     RUNNER_TEMP="${BATS_TEST_TMPDIR}" GITHUB_ENV="${BATS_TEST_TMPDIR}/env"     GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output" bash "${probe_script}"
+  [ "${status}" -eq 0 ]
+
+  run jq -e '
+    .provider["console-fireworks-ai"] | (
+      .options.baseURL == "https://opencode.ai/inference/custom/conn_01TESTWORKSPACE"
+      and .options.apiKey == "{env:OPENCODE_API_KEY}"
+      and .models.auto.name == "Nexus Auto"
+    )
+  ' "${BATS_TEST_TMPDIR}/opencode-probe-config.json"
+  [ "${status}" -eq 0 ]
+}
+
+@test "Console connection ID input is ignored for other providers" {
+  run env ACTION_PATH="${repo_root}"     MODEL=opencode-go/kimi-k3 CONSOLE_CONNECTION_ID=not-a-valid-id     RUNNER_TEMP="${BATS_TEST_TMPDIR}" GITHUB_ENV="${BATS_TEST_TMPDIR}/env"     GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output" bash "${probe_script}"
+  [ "${status}" -eq 0 ]
+}
+
+@test "Console connection ID input rejects values that could redirect the credential" {
+  for bad in "https://evil.example/x" "conn_abc/../../x" "conn_" "conn_a b" "evil_conn_abc" $'conn_abc
+'; do
+    run env ACTION_PATH="${repo_root}"       MODEL=console-fireworks-ai/auto CONSOLE_CONNECTION_ID="${bad}"       RUNNER_TEMP="${BATS_TEST_TMPDIR}" GITHUB_ENV="${BATS_TEST_TMPDIR}/env-bad"       GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/output-bad" bash "${probe_script}"
+    [ "${status}" -ne 0 ]
+    [[ "${output}" == *"console-connection-id must be"* ]]
+  done
+}
+
 @test "custom model collection deduplicates cf: entries across both chains" {
   run bash -euo pipefail -c '
     source "$1"

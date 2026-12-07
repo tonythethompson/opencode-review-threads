@@ -34,7 +34,8 @@
 #          GOOGLE_GENERATIVE_AI_API_KEY, GEMINI_API_KEY, GOOGLE_API_KEY,
 #          GROQ_API_KEY, MISTRAL_API_KEY, DEEPSEEK_API_KEY, XAI_API_KEY,
 #          CEREBRAS_API_KEY, MOONSHOT_API_KEY, MODEL_API_KEY), ACTION_PATH,
-#          GITHUB_WORKSPACE,
+#          GITHUB_WORKSPACE, CONSOLE_CONNECTION_ID (optional Console
+#          connection ID for console-fireworks-ai models),
 #          RUNNER_TEMP, OPENCODE_CONFIG_CONTENT (optional caller-provided base
 #          config that the emitted config is merged over)
 # Out:     $GITHUB_OUTPUT  -> model
@@ -240,12 +241,24 @@ opencode_probe_instructions() {
 opencode_emit_config() {
   local model="${1}" custom_models="${2:-}" instructions="${3}"
   local base="${OPENCODE_CONFIG_CONTENT:-"{}"}" console_provider='null'
+  local console_connection="${CONSOLE_CONNECTION_ID:-}"
   if [[ "${model}" == console-fireworks-ai/* ]]; then
+    # The connection ID selects the Console endpoint. Accept only the ID shape
+    # and build the URL under a fixed prefix so it cannot redirect the key.
+    if [[ -n "${console_connection}" && ! "${console_connection}" =~ ^conn_[A-Za-z0-9]{1,64}$ ]]; then
+      echo "::error::console-connection-id must be an OpenCode Console connection ID such as conn_XXXXXXXX." >&2
+      return 1
+    fi
     # Read the trusted bundle so the selected provider is available even when
     # project config is disabled or the runner has an older installed config.
     # shellcheck disable=SC2153 # ACTION_PATH is provided by the action environment
     console_provider="$(opencode_jsonc_to_json < "${ACTION_PATH}/.opencode/opencode.jsonc" \
-      | jq -ce --arg id "${model#*/}" '.provider["console-fireworks-ai"] | select(.models[$id] != null)')" || return 1
+      | jq -ce --arg id "${model#*/}" --arg conn "${console_connection}" '
+          .provider["console-fireworks-ai"]
+          | select(.models[$id] != null)
+          | if $conn != "" then
+              .options.baseURL = "https://opencode.ai/inference/custom/" + $conn
+            else . end')" || return 1
   fi
   jq -n \
     --arg model "${model}" \

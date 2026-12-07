@@ -99,24 +99,25 @@ To focus the review, override `prompt` with a supported review aspect, for examp
 
 Both reusable workflows expose the action configuration plus a runner input:
 
-| Input                 | Default                                                             | Description                                                                                           |
-| --------------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `model`               | Probe the chains                                                    | Model in `provider/model` format.                                                                     |
-| `models-review`       | -                                                                   | Probe chain for review runs (`<prefix>:<model>` or `provider/model`). Required when `model` is empty. |
-| `models-fix`          | -                                                                   | Probe chain for non-review runs. Required when `model` is empty.                                      |
-| `guard-path-leaks`    | `true`                                                              | Fail when a posted comment leaks a `@/` or `/tmp/` token.                                             |
-| `setup-commands`      | `''`                                                                | Shell commands run after checkout to install the toolchain.                                           |
-| `agent`               | `build`                                                             | Primary agent.                                                                                        |
-| `share`               | `false`                                                             | Share the OpenCode session.                                                                           |
-| `prompt`              | `''` for `opencode-bot.yml`; `/review-pr` for `opencode-review.yml` | Fixed prompt.                                                                                         |
-| `use-github-token`    | `false`                                                             | Use the workflow token instead of the default App-token flow.                                         |
-| `mentions`            | `/opencode,/oc`                                                     | Comma-separated trigger phrases.                                                                      |
-| `variant`             | `''`                                                                | Provider-specific model variant.                                                                      |
-| `oidc-base-url`       | `https://api.opencode.ai`                                           | OIDC exchange base URL.                                                                               |
-| `opencode-version`    | `latest`                                                            | OpenCode version to install.                                                                          |
-| `use-bundled-toolkit` | `true`                                                              | Use the bundled OpenCode toolkit.                                                                     |
-| `timeout-minutes`     | `60`                                                                | Maximum OpenCode runtime in minutes.                                                                  |
-| `runs-on`             | `ubuntu-latest`                                                     | Runner label for the called job.                                                                      |
+| Input                   | Default                                                             | Description                                                                                                         |
+| ----------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `model`                 | Probe the chains                                                    | Model in `provider/model` format.                                                                                   |
+| `models-review`         | -                                                                   | Probe chain for review runs (`<prefix>:<model>` or `provider/model`). Required when `model` is empty.               |
+| `models-fix`            | -                                                                   | Probe chain for non-review runs. Required when `model` is empty.                                                    |
+| `guard-path-leaks`      | `true`                                                              | Fail when a posted comment leaks a `@/` or `/tmp/` token.                                                           |
+| `setup-commands`        | `''`                                                                | Shell commands run after checkout to install the toolchain.                                                         |
+| `agent`                 | `build`                                                             | Primary agent.                                                                                                      |
+| `share`                 | `false`                                                             | Share the OpenCode session.                                                                                         |
+| `prompt`                | `''` for `opencode-bot.yml`; `/review-pr` for `opencode-review.yml` | Fixed prompt.                                                                                                       |
+| `use-github-token`      | `false`                                                             | Use the workflow token instead of the default App-token flow.                                                       |
+| `mentions`              | `/opencode,/oc`                                                     | Comma-separated trigger phrases.                                                                                    |
+| `console-connection-id` | `''`                                                                | OpenCode Console connection ID (`conn_...`) for `console-fireworks-ai/*` models; empty uses the bundled connection. |
+| `variant`               | `''`                                                                | Provider-specific model variant.                                                                                    |
+| `oidc-base-url`         | `https://api.opencode.ai`                                           | OIDC exchange base URL.                                                                                             |
+| `opencode-version`      | `latest`                                                            | OpenCode version to install.                                                                                        |
+| `use-bundled-toolkit`   | `true`                                                              | Use the bundled OpenCode toolkit.                                                                                   |
+| `timeout-minutes`       | `60`                                                                | Maximum OpenCode runtime in minutes.                                                                                |
+| `runs-on`               | `ubuntu-latest`                                                     | Runner label for the called job.                                                                                    |
 
 Direct `workflow_dispatch` on `opencode-bot.yml` uses the same inputs.
 
@@ -124,7 +125,7 @@ GitHub.com's `$/path` self repository syntax resolves to the repository and comm
 
 ## Secrets
 
-Pass only the provider secrets needed by the probe chain. The reusable workflows accept `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `OPENCODE_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `DEEPSEEK_API_KEY`, `XAI_API_KEY`, `GROQ_API_KEY`, `CEREBRAS_API_KEY`, `MOONSHOT_API_KEY`, `MISTRAL_API_KEY`, and `MODEL_API_KEY` (Meta Model API, for `meta:` probe-chain entries). `OPENCODE_API_KEY` must be an OpenCode Console service-account key from the workspace that owns the bundled `console-fireworks-ai` connection (Console keys work in only one workspace, so callers in other workspaces cannot use `console-fireworks-ai/auto`); its Console connection forwards requests to Fireworks at `https://api.fireworks.ai/inference/v1`. `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` enable `cf:` probe-chain entries, and `CONTEXT7_API_KEY` enables the bundled context7 MCP server. OpenCode's `cloudflare-workers-ai` provider reads `CLOUDFLARE_API_KEY` at runtime, so the workflows export that variable from `CLOUDFLARE_API_TOKEN` (a scoped Bearer token) unless `CLOUDFLARE_API_KEY` is passed explicitly.
+Pass only the provider secrets needed by the probe chain. The reusable workflows accept `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `OPENCODE_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `DEEPSEEK_API_KEY`, `XAI_API_KEY`, `GROQ_API_KEY`, `CEREBRAS_API_KEY`, `MOONSHOT_API_KEY`, `MISTRAL_API_KEY`, and `MODEL_API_KEY` (Meta Model API, for `meta:` probe-chain entries). `OPENCODE_API_KEY` must be an OpenCode Console service-account key from the workspace that owns the Console connection in use: the bundled connection by default, or your own when you set `console-connection-id`; its Console connection forwards requests to Fireworks at `https://api.fireworks.ai/inference/v1`. `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` enable `cf:` probe-chain entries, and `CONTEXT7_API_KEY` enables the bundled context7 MCP server. OpenCode's `cloudflare-workers-ai` provider reads `CLOUDFLARE_API_KEY` at runtime, so the workflows export that variable from `CLOUDFLARE_API_TOKEN` (a scoped Bearer token) unless `CLOUDFLARE_API_KEY` is passed explicitly.
 
 `GH_TOKEN` is optional. When omitted, the reusable workflow falls back to the caller's `github.token`. With `use-github-token: true`, `opencode-bot.yml` requests `contents: write` so pushes succeed using that token.
 

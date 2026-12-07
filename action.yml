@@ -68,6 +68,11 @@ inputs:
       Model variant for provider-specific reasoning effort (e.g., high, max, minimal).
       Empty runs every model with its default configuration. The action rejects a nonempty value only when its bundled model registry is known to be authoritative; otherwise the requested variant is passed through unchanged for OpenCode/provider validation.
     default: ""
+  console-connection-id:
+    required: false
+    description: >-
+      OpenCode Console connection ID (`conn_...`) for the bundled `console-fireworks-ai` provider. Empty uses the action's bundled connection. The action validates the ID and builds the endpoint under the fixed `https://opencode.ai/inference/custom/` prefix; `OPENCODE_API_KEY` must be a service-account key from the workspace that owns this connection.
+    default: ""
   oidc-base-url:
     required: false
     description: Base URL for OIDC token exchange API. Only required when running a custom GitHub App install.
@@ -162,6 +167,7 @@ runs:
         MODELS_REVIEW: ${{ inputs.models-review }}
         MODELS_FIX: ${{ inputs.models-fix }}
         USE_BUNDLED_TOOLKIT: ${{ inputs.use-bundled-toolkit }}
+        CONSOLE_CONNECTION_ID: ${{ inputs.console-connection-id }}
         ACTION_PATH: ${{ github.action_path }}
       run: >
         "${ACTION_PATH}/scripts/probe-model.sh"
