@@ -243,6 +243,7 @@ opencode_emit_config() {
   if [[ "${model}" == console-fireworks-ai/* ]]; then
     # Read the trusted bundle so the selected provider is available even when
     # project config is disabled or the runner has an older installed config.
+    # shellcheck disable=SC2153 # ACTION_PATH is provided by the action environment
     console_provider="$(opencode_jsonc_to_json < "${ACTION_PATH}/.opencode/opencode.jsonc" \
       | jq -ce --arg id "${model#*/}" '.provider["console-fireworks-ai"] | select(.models[$id] != null)')" || return 1
   fi
