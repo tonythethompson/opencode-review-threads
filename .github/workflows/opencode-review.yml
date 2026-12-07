@@ -140,10 +140,6 @@ on:
       CONTEXT7_API_KEY:
         required: false
         description: Context7 API key for the bundled MCP server
-  pull_request:
-    types:
-      - opened
-      - ready_for_review
 permissions:
   contents: read
   pull-requests: write
