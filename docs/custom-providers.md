@@ -11,8 +11,9 @@ Add `opencode.json` to the repository root for normal mention-driven runs:
   "$schema": "https://opencode.ai/config.json",
   "provider": {
     "myprovider": {
-      "npm": "@ai-sdk/openai-compatible",
       "name": "My Provider",
+      "env": ["MYPROVIDER_API_KEY"],
+      "npm": "@ai-sdk/openai-compatible",
       "options": {
         "baseURL": "https://api.example.com/v1",
         "apiKey": "{env:MYPROVIDER_API_KEY}"
@@ -30,7 +31,7 @@ Add `opencode.json` to the repository root for normal mention-driven runs:
 Replace the placeholders as follows:
 
 - `myprovider`: a unique provider ID. The same value is used as the prefix of the action's `model` input.
-- `npm`: use `@ai-sdk/openai-compatible` for APIs implementing `/v1/chat/completions`. Use `@ai-sdk/openai` instead when the provider requires `/v1/responses`.
+- `npm`: use `@ai-sdk/openai-compatible` for Chat Completions APIs or `@ai-sdk/openai` for Responses APIs.
 - `options.baseURL`: the provider's API base URL.
 - `options.apiKey`: an environment-variable reference for the provider credential.
 - `models`: the exact model IDs accepted by the provider. Add one entry for each model that the workflow may select.
@@ -69,7 +70,7 @@ A passed-through `variant` that the provider rejects surfaces as an OpenCode/pro
 
 ## Limitations and security
 
-The bundled `/review-pr` mode installs a fresh trusted OpenCode configuration and disables project and caller-supplied configuration. Custom providers defined in the repository's `opencode.json` are therefore unavailable to `/review-pr`; use a built-in provider for isolated review runs. Provider registrations the action itself generates are trusted: `cf:` and `meta:` probe-chain models are emitted into the run's config before isolation and re-imported for review-only runs, so `cloudflare-workers-ai/*` and `model_api/*` selections remain valid there.
+The bundled `/review-pr` mode installs a fresh trusted OpenCode configuration and disables project and caller-supplied configuration. Custom providers defined in the repository's `opencode.json` are therefore unavailable to `/review-pr`; use a built-in provider for isolated review runs. Provider registrations the action itself generates are trusted: `cf:` and `meta:` probe-chain models are emitted into the run's config before isolation and re-imported for review-only runs, so `cloudflare-workers-ai/*` and `model_api/*` selections remain valid there. The bundled `console-fireworks-ai` provider registration is trusted in the same way and remains available in isolated review runs. Callers outside the bundled connection's workspace set the `console-connection-id` input to their own Console connection ID; the action validates it as `conn_` plus alphanumerics and builds the endpoint under the fixed `https://opencode.ai/inference/custom/` prefix, so the input cannot point the credential at an arbitrary host.
 
 Treat project provider configuration as trusted input before exposing a provider secret. The configuration controls `baseURL` and optional request headers, so an untrusted change could redirect the credential to another endpoint. Restrict workflow triggers and secret access accordingly.
 

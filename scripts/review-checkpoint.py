@@ -27,10 +27,49 @@ def signature(record, key):
     return hmac.new(key, b"opencode-review-checkpoint-v1\0" + json_bytes(record), hashlib.sha256).hexdigest()
 
 
+def canonical_provider(provider):
+    # jq and Python render some values differently (1.0 vs 1, and jq drops null
+    # or false provider entries), so reduce both sides to one canonical form.
+    if provider is None or provider is False:
+        return ""
+
+    def canon(value):
+        if isinstance(value, float) and value.is_integer():
+            return int(value)
+        if isinstance(value, dict):
+            return {key: canon(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [canon(item) for item in value]
+        return value
+
+    return json_bytes(canon(provider)).decode()
+
+
+def caller_console_provider():
+    # The probe step records the caller's Console provider settings before it
+    # replaces OPENCODE_CONFIG_CONTENT with the merged config; before the probe
+    # runs, the caller's own config is still in place.
+    saved = os.environ.get("OPENCODE_CALLER_CONSOLE_PROVIDER")
+    try:
+        if saved is None:
+            config = json.loads(os.environ.get("OPENCODE_CONFIG_CONTENT") or "{}")
+            return canonical_provider(config["provider"]["console-fireworks-ai"])
+        return canonical_provider(json.loads(saved) if saved else None)
+    except (KeyError, TypeError, ValueError):
+        return saved or ""
+
+
 def policy_version():
     paths = [ACTION_PATH / "action.yml", Path(__file__)]
     paths.extend(sorted(path for path in (ACTION_PATH / ".opencode").rglob("*") if path.is_file()))
     settings = [os.environ.get(name) for name in ("OPENCODE_VERSION", "MODEL_POLICY", "VARIANT")]
+    if "console-fireworks-ai" in (os.environ.get("MODEL_POLICY") or ""):
+        inline = hmac.new(
+            os.environ.get("OPENCODE_API_KEY", "").encode(),
+            b"opencode-console-provider-v1\0" + caller_console_provider().encode(),
+            hashlib.sha256,
+        ).hexdigest()
+        settings.append([os.environ.get("CONSOLE_CONNECTION_ID"), inline])
     digest = hashlib.sha256(json_bytes(settings))
     for path in paths:
         digest.update(hashlib.sha256(path.read_bytes()).digest())

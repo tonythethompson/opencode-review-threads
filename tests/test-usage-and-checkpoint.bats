@@ -111,6 +111,61 @@ zip_fixture() {
   [ ! -s "${GITHUB_OUTPUT}" ]
 }
 
+@test "checkpoint is invalidated when the Console connection changes" {
+  MODEL_POLICY=console-fireworks-ai/auto CONSOLE_CONNECTION_ID=conn_First save_fixture
+  zip_fixture
+  run env MODEL_POLICY=console-fireworks-ai/auto CONSOLE_CONNECTION_ID=conn_Second python3 "${checkpoint}" restore
+  [ "${status}" -eq 0 ]
+  [ ! -s "${GITHUB_OUTPUT}" ]
+  run env MODEL_POLICY=console-fireworks-ai/auto CONSOLE_CONNECTION_ID=conn_First python3 "${checkpoint}" restore
+  [ "${status}" -eq 0 ]
+  grep -qx 'skip=true' "${GITHUB_OUTPUT}"
+}
+
+@test "checkpoint ignores the Console connection for other model policies" {
+  MODEL_POLICY=opencode-go/kimi-k3 CONSOLE_CONNECTION_ID=conn_First save_fixture
+  zip_fixture
+  run env MODEL_POLICY=opencode-go/kimi-k3 CONSOLE_CONNECTION_ID=conn_Second python3 "${checkpoint}" restore
+  [ "${status}" -eq 0 ]
+  grep -qx 'skip=true' "${GITHUB_OUTPUT}"
+}
+
+@test "checkpoint is invalidated when only the inline Console provider settings change" {
+  first='{"provider":{"console-fireworks-ai":{"options":{"baseURL":"https://opencode.ai/inference/custom/conn_First"}}}}'
+  second='{"provider":{"console-fireworks-ai":{"options":{"baseURL":"https://opencode.ai/inference/custom/conn_Second"}}}}'
+  # The save step runs after the probe: the config is merged and the probe
+  # recorded the caller's own Console provider settings.
+  MODEL_POLICY=console-fireworks-ai/auto \
+    OPENCODE_CONFIG_CONTENT='{"provider":{"console-fireworks-ai":{"npm":"merged"}}}' \
+    OPENCODE_CALLER_CONSOLE_PROVIDER='{ "options" : {"baseURL":"https://opencode.ai/inference/custom/conn_First"} }' \
+    save_fixture
+  zip_fixture
+  run env MODEL_POLICY=console-fireworks-ai/auto OPENCODE_CONFIG_CONTENT="${second}" \
+    python3 "${checkpoint}" restore
+  [ "${status}" -eq 0 ]
+  [ ! -s "${GITHUB_OUTPUT}" ]
+  run env MODEL_POLICY=console-fireworks-ai/auto OPENCODE_CONFIG_CONTENT="${first}" \
+    python3 "${checkpoint}" restore
+  [ "${status}" -eq 0 ]
+  grep -qx 'skip=true' "${GITHUB_OUTPUT}"
+}
+
+@test "checkpoint policy treats jq and Python renderings of the same Console settings as equal" {
+  MODEL_POLICY=console-fireworks-ai/auto     OPENCODE_CONFIG_CONTENT='{"model":"merged"}'     OPENCODE_CALLER_CONSOLE_PROVIDER='{"options":{"timeout":1}}'     save_fixture
+  zip_fixture
+  run env MODEL_POLICY=console-fireworks-ai/auto     OPENCODE_CONFIG_CONTENT='{"provider":{"console-fireworks-ai":{"options":{"timeout":1.0}}}}'     python3 "${checkpoint}" restore
+  [ "${status}" -eq 0 ]
+  grep -qx 'skip=true' "${GITHUB_OUTPUT}"
+}
+
+@test "checkpoint policy treats an explicit null Console provider as no override" {
+  MODEL_POLICY=console-fireworks-ai/auto     OPENCODE_CONFIG_CONTENT='{"model":"merged"}'     OPENCODE_CALLER_CONSOLE_PROVIDER=''     save_fixture
+  zip_fixture
+  run env MODEL_POLICY=console-fireworks-ai/auto     OPENCODE_CONFIG_CONTENT='{"provider":{"console-fireworks-ai":null}}'     python3 "${checkpoint}" restore
+  [ "${status}" -eq 0 ]
+  grep -qx 'skip=true' "${GITHUB_OUTPUT}"
+}
+
 @test "usage aggregates multiple models and child sessions and emits only counters" {
   db="${RUNNER_TEMP}/opencode.db"
   printf '..' > "${RUNNER_TEMP}/attempts"

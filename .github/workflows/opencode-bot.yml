@@ -38,6 +38,11 @@ on:
         type: string
         description: Provider-specific model variant
         default: ''
+      console-connection-id:
+        required: false
+        type: string
+        description: OpenCode Console connection ID (conn_...) for the bundled console-fireworks-ai provider; empty uses the bundled connection
+        default: ''
       oidc-base-url:
         required: false
         type: string
@@ -171,6 +176,11 @@ on:
         required: false
         type: string
         description: Provider-specific model variant
+        default: ''
+      console-connection-id:
+        required: false
+        type: string
+        description: OpenCode Console connection ID (conn_...) for the bundled console-fireworks-ai provider; empty uses the bundled connection
         default: ''
       oidc-base-url:
         required: false
@@ -360,6 +370,7 @@ jobs:
           use-github-token: ${{ inputs.use-github-token }}
           mentions: ${{ inputs.mentions || '/opencode,/oc' }}
           variant: ${{ inputs.variant }}
+          console-connection-id: ${{ inputs.console-connection-id }}
           oidc-base-url: ${{ inputs.oidc-base-url || 'https://api.opencode.ai' }}
           opencode-version: ${{ inputs.opencode-version || 'latest' }}
           use-bundled-toolkit: ${{ inputs.model == '' || inputs.use-bundled-toolkit }}

@@ -48,7 +48,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Run OpenCode
-        uses: tonythethompson/opencode-review-threads@e4ebbcfd7fa7ff642c32367b5817d7ef304cd1d8  # v1.4.2
+        uses: tonythethompson/opencode-review-threads@60b758e085ed77e4d0f6f8c1ab8524b03691d95f  # v1.6.0
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
@@ -85,15 +85,16 @@ See [Reusable workflows](docs/reusable-workflows.md) for caller examples, inputs
 
 Set `model` to a `provider/model` value and pass the corresponding API key:
 
-| Provider        | Example model                | Secret               |
-| --------------- | ---------------------------- | -------------------- |
-| OpenCode        | `opencode-go/kimi-k3`        | `OPENCODE_API_KEY`   |
-| OpenRouter      | `openrouter/openrouter/free` | `OPENROUTER_API_KEY` |
-| Anthropic       | `anthropic/claude-opus-5`    | `ANTHROPIC_API_KEY`  |
-| OpenAI          | `openai/gpt-5.6-sol`         | `OPENAI_API_KEY`     |
-| Custom provider | `myprovider/my-model`        | Provider-specific    |
+| Provider         | Example model                | Secret               |
+| ---------------- | ---------------------------- | -------------------- |
+| OpenCode Console | `console-fireworks-ai/auto`  | `OPENCODE_API_KEY`   |
+| OpenCode         | `opencode-go/kimi-k3`        | `OPENCODE_API_KEY`   |
+| OpenRouter       | `openrouter/openrouter/free` | `OPENROUTER_API_KEY` |
+| Anthropic        | `anthropic/claude-opus-5`    | `ANTHROPIC_API_KEY`  |
+| OpenAI           | `openai/gpt-5.6-sol`         | `OPENAI_API_KEY`     |
+| Custom provider  | `myprovider/my-model`        | Provider-specific    |
 
-The provider account must have sufficient credits or quota. For providers not built into OpenCode, see [Custom providers](docs/custom-providers.md).
+The bundled `console-fireworks-ai` provider is available in releases after v1.6.0 (or the matching commit on `main`); the v1.6.0 pin shown in the examples does not include it. It sends requests through OpenCode Console, authenticated with `OPENCODE_API_KEY`. Its Console connection forwards to Fireworks at `https://api.fireworks.ai/inference/v1`. Console API keys work in only one workspace, so callers outside the bundled connection's workspace set `console-connection-id` to their own connection ID (`conn_...`); the action builds the endpoint under `https://opencode.ai/inference/custom/` and `OPENCODE_API_KEY` must belong to the same workspace. For other custom providers, see [Custom providers](docs/custom-providers.md).
 
 ### Model probe chains
 
@@ -103,29 +104,30 @@ When `model` is left empty, the action probes a comma-separated fallback chain a
 - `meta:<model>` — probed through the Meta Model API OpenAI-compatible endpoint (`https://api.meta.ai/v1`); requires `MODEL_API_KEY`. Selected as `model_api/<model>` and registered as a custom `@ai-sdk/openai-compatible` provider (Muse Ember and Muse Spark limits built in).
 - `zen:<model>` — probed through the opencode.ai Zen gateway; requires `OPENCODE_API_KEY`. Selected as `opencode/<model>`. `zengo:<model>` targets the Zen Go gateway and is selected as `opencode-go/<model>`.
 - `<provider>:<model>` — probed through the provider's OpenAI-compatible endpoint (or its native API for `anthropic:` and `google:`); requires the provider's API-key env var. Selected as `<provider>/<model>`. Supported prefixes: `anthropic` (alias `claude`), `openai`, `openrouter`, `google` (alias `gemini`; accepts `GOOGLE_GENERATIVE_AI_API_KEY`, `GEMINI_API_KEY`, or `GOOGLE_API_KEY`), `groq`, `mistral`, `deepseek`, `xai`, `cerebras`, `moonshotai` (alias `moonshot`), `github-copilot` (alias `copilot`), `opencode`, `opencode-go`, and `cloudflare-workers-ai`.
-- `<provider>/<model>` — selected without probing; the caller supplies the provider's credentials. Model IDs containing `:` (such as OpenRouter's `...:free` suffix) stay bare entries, since a probe prefix never contains `/`.
+- `<provider>/<model>` — selected without probing; the caller supplies the provider's credentials. The bundled `console-fireworks-ai` provider is configured in `.opencode/opencode.jsonc`. Model IDs containing `:` (such as OpenRouter's `...:free` suffix) stay bare entries, since a probe prefix never contains `/`.
 
 No chains are bundled: when `model` is empty, the run requires a `models-review`/`models-fix` chain and fails fast otherwise. Free-tier model catalogs rotate constantly, so model selection is always an explicit caller choice rather than a maintained default. The job also fails if no chain entry answers, so pin `model` when you need a guaranteed selection.
 
 ## Inputs
 
-| Input                 | Default                   | Description                                                                                                                                                                                          |
-| --------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`               | Probe the chains          | Model in `provider/model` format. Empty probes `models-review`/`models-fix`.                                                                                                                         |
-| `models-review`       | -                         | Comma-separated probe chain for review runs. Required when `model` is empty. Entries: `<prefix>:<model>` (probed) or bare `provider/model` (trusted). See [Model probe chains](#model-probe-chains). |
-| `models-fix`          | -                         | Comma-separated probe chain for non-review runs. Required when `model` is empty. Same entry syntax as `models-review`.                                                                               |
-| `guard-path-leaks`    | `true`                    | Fail the job when a comment posted by this run leaks a `@/` or `/tmp/` path token.                                                                                                                   |
-| `job-started-at`      | Run step start            | Epoch the job started; anchors the shared agent deadline so the single retry cannot overrun the budget.                                                                                              |
-| `agent`               | `build`                   | Primary agent. A slash command can override it.                                                                                                                                                      |
-| `prompt`              | Event comment             | Fixed prompt to use instead of the triggering comment.                                                                                                                                               |
-| `mentions`            | `/opencode,/oc`           | Comma-separated trigger phrases.                                                                                                                                                                     |
-| `variant`             | -                         | Provider-specific reasoning effort; leave empty unless supported. See [Custom providers](docs/custom-providers.md#variants-for-custom-providers).                                                    |
-| `share`               | `false`                   | Share the OpenCode session.                                                                                                                                                                          |
-| `use-github-token`    | `false`                   | Use the workflow token instead of the default App-token flow.                                                                                                                                        |
-| `opencode-version`    | `latest`                  | OpenCode version to install. `/review-pr` requires 1.2.14+.                                                                                                                                          |
-| `use-bundled-toolkit` | `true`                    | Use the bundled agents, commands, skills, and configuration.                                                                                                                                         |
-| `timeout-minutes`     | `60`                      | Stop OpenCode after this many minutes.                                                                                                                                                               |
-| `oidc-base-url`       | `https://api.opencode.ai` | OIDC exchange URL for a custom GitHub App installation.                                                                                                                                              |
+| Input                   | Default                   | Description                                                                                                                                                                                          |
+| ----------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`                 | Probe the chains          | Model in `provider/model` format. Empty probes `models-review`/`models-fix`.                                                                                                                         |
+| `models-review`         | -                         | Comma-separated probe chain for review runs. Required when `model` is empty. Entries: `<prefix>:<model>` (probed) or bare `provider/model` (trusted). See [Model probe chains](#model-probe-chains). |
+| `models-fix`            | -                         | Comma-separated probe chain for non-review runs. Required when `model` is empty. Same entry syntax as `models-review`.                                                                               |
+| `guard-path-leaks`      | `true`                    | Fail the job when a comment posted by this run leaks a `@/` or `/tmp/` path token.                                                                                                                   |
+| `job-started-at`        | Run step start            | Epoch the job started; anchors the shared agent deadline so the single retry cannot overrun the budget.                                                                                              |
+| `agent`                 | `build`                   | Primary agent. A slash command can override it.                                                                                                                                                      |
+| `prompt`                | Event comment             | Fixed prompt to use instead of the triggering comment.                                                                                                                                               |
+| `mentions`              | `/opencode,/oc`           | Comma-separated trigger phrases.                                                                                                                                                                     |
+| `console-connection-id` | Bundled connection        | OpenCode Console connection ID (`conn_...`) used by `console-fireworks-ai/*` models; the key must belong to the same workspace.                                                                      |
+| `variant`               | -                         | Provider-specific reasoning effort; leave empty unless supported. See [Custom providers](docs/custom-providers.md#variants-for-custom-providers).                                                    |
+| `share`                 | `false`                   | Share the OpenCode session.                                                                                                                                                                          |
+| `use-github-token`      | `false`                   | Use the workflow token instead of the default App-token flow.                                                                                                                                        |
+| `opencode-version`      | `latest`                  | OpenCode version to install. `/review-pr` requires 1.2.14+.                                                                                                                                          |
+| `use-bundled-toolkit`   | `true`                    | Use the bundled agents, commands, skills, and configuration.                                                                                                                                         |
+| `timeout-minutes`       | `60`                      | Stop OpenCode after this many minutes.                                                                                                                                                               |
+| `oidc-base-url`         | `https://api.opencode.ai` | OIDC exchange URL for a custom GitHub App installation.                                                                                                                                              |
 
 Direct `workflow_dispatch` uses the same inputs as `workflow_call`; a non-empty `prompt` is required to run the job, and an empty `model` triggers the probe chains.
 

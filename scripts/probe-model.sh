@@ -34,7 +34,8 @@
 #          GOOGLE_GENERATIVE_AI_API_KEY, GEMINI_API_KEY, GOOGLE_API_KEY,
 #          GROQ_API_KEY, MISTRAL_API_KEY, DEEPSEEK_API_KEY, XAI_API_KEY,
 #          CEREBRAS_API_KEY, MOONSHOT_API_KEY, MODEL_API_KEY), ACTION_PATH,
-#          GITHUB_WORKSPACE,
+#          GITHUB_WORKSPACE, REVIEW_ONLY, CONSOLE_CONNECTION_ID (optional Console
+#          connection ID for console-fireworks-ai models),
 #          RUNNER_TEMP, OPENCODE_CONFIG_CONTENT (optional caller-provided base
 #          config that the emitted config is merged over)
 # Out:     $GITHUB_OUTPUT  -> model
@@ -239,11 +240,42 @@ opencode_probe_instructions() {
 # used as a merge base when present.
 opencode_emit_config() {
   local model="${1}" custom_models="${2:-}" instructions="${3}"
-  local base="${OPENCODE_CONFIG_CONTENT:-"{}"}"
+  local base="${OPENCODE_CONFIG_CONTENT:-"{}"}" console_provider='null'
+  local console_connection='' bundle_json
+  if [[ "${model}" == console-fireworks-ai/* ]]; then
+    console_connection="${CONSOLE_CONNECTION_ID:-}"
+    # Isolated reviews re-import this config, so they use the trusted bundled
+    # provider (plus the validated connection ID) and ignore any caller-defined
+    # endpoint or other Console provider settings.
+    if [[ "${REVIEW_ONLY:-false}" == "true" ]]; then
+      base="$(jq -c 'del(.provider["console-fireworks-ai"])' <<< "${base}")" || return 1
+    fi
+    # The connection ID selects the Console endpoint. Accept only the ID shape
+    # and build the URL under a fixed prefix so it cannot redirect the key.
+    if [[ -n "${console_connection}" && ! "${console_connection}" =~ ^conn_[A-Za-z0-9]{1,64}$ ]]; then
+      echo "::error::console-connection-id must be an OpenCode Console connection ID such as conn_XXXXXXXX." >&2
+      return 1
+    fi
+    # Read the trusted bundle so the selected provider is available even when
+    # project config is disabled or the runner has an older installed config.
+    # shellcheck disable=SC2153 # ACTION_PATH is provided by the action environment
+    # A model the bundle does not declare is not an error: the caller may have
+    # registered it in OPENCODE_CONFIG_CONTENT, so emit no bundled override.
+    bundle_json="$(opencode_jsonc_to_json < "${ACTION_PATH}/.opencode/opencode.jsonc")" || return 1
+    if [[ -z "${bundle_json//[[:space:]]/}" ]]; then
+      echo "::error::The bundled OpenCode configuration is empty." >&2
+      return 1
+    fi
+    console_provider="$(jq -c --arg id "${model#*/}" '
+      .provider["console-fireworks-ai"] | select(.models[$id] != null)' <<< "${bundle_json}")" || return 1
+    [[ -n "${console_provider}" ]] || console_provider='null'
+  fi
   jq -n \
     --arg model "${model}" \
     --arg custom "${custom_models}" \
     --arg instructions "${instructions}" \
+    --argjson console_provider "${console_provider}" \
+    --arg console_connection "${console_connection}" \
     --argjson base "${base}" '
     ($instructions | split(" ") | map(select(length > 0))) as $instr
     | ($custom | split(" ") | map(select(length > 0))
@@ -284,12 +316,21 @@ opencode_emit_config() {
           .provider = $registered_models
         else . end) as $emitted
     | ($base * $emitted)
+    | if $console_provider != null then
+        # Bundled definition supplies defaults; explicit caller settings win.
+        .provider["console-fireworks-ai"] =
+          ($console_provider * (.provider["console-fireworks-ai"] // {}))
+      else . end
+    | if $console_connection != "" then
+        .provider["console-fireworks-ai"].options.baseURL =
+          "https://opencode.ai/inference/custom/" + $console_connection
+      else . end
     | .instructions = ((($base.instructions // []) + $instr) + $instr | unique)
     | . + { "$schema": "https://opencode.ai/config.json" }'
 }
 
 _opencode_probe_choose() {
-  local model="${1}" custom_models="${2:-}" instructions config_json probe_file
+  local model="${1}" custom_models="${2:-}" instructions config_json probe_file caller_console
   instructions="$(opencode_probe_instructions \
     "${GITHUB_WORKSPACE:-}" "${ACTION_PATH:-}" "${USE_BUNDLED_TOOLKIT:-true}")"
   config_json="$(opencode_emit_config "${model}" "${custom_models}" "${instructions}")" || {
@@ -306,6 +347,13 @@ _opencode_probe_choose() {
     printf '%s\n' "${config_json}"
     printf 'EOF\n'
     printf 'OPENCODE_PROBE_CONFIG_FILE=%s\n' "${probe_file}"
+    if [[ "${model}" == console-fireworks-ai/* ]]; then
+      # The checkpoint policy fingerprints the caller's own Console provider
+      # settings; later steps only see the merged config, so record them here.
+      caller_console="$(jq -c '.provider["console-fireworks-ai"] // empty' \
+        <<< "${OPENCODE_CONFIG_CONTENT:-"{}"}")" || caller_console=''
+      printf 'OPENCODE_CALLER_CONSOLE_PROVIDER=%s\n' "${caller_console}"
+    fi
   } >> "${GITHUB_ENV}"
   echo "::notice::Selected model ${model}"
   exit 0

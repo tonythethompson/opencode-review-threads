@@ -133,11 +133,15 @@ _opencode_retry_main() {
   fi
   opencode_retry_clear_review_state
 
-  branch="$(git rev-parse --abbrev-ref HEAD 2> /dev/null || echo '')"
-  if opencode_retry_salvage "${branch}"; then
-    return 0
+  # Read-only reviews retry the same PR event without rebasing or mutating Git
+  # credentials. Checkout and OpenCode already manage auth for this path.
+  if [[ "${REVIEW_ONLY:-false}" != "true" ]]; then
+    branch="$(git rev-parse --abbrev-ref HEAD 2> /dev/null || echo '')"
+    if opencode_retry_salvage "${branch}"; then
+      return 0
+    fi
+    opencode_retry_resync "${branch}"
   fi
-  opencode_retry_resync "${branch}"
 
   if (($(date +%s) >= deadline)); then
     echo "::error::No time budget remains for a retry (deadline already passed)."
