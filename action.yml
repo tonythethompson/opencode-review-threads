@@ -80,7 +80,7 @@ inputs:
   opencode-version:
     required: false
     description: OpenCode version to install (e.g., v1.2.3)
-    default: latest
+    default: v1.19.6
   use-bundled-toolkit:
     required: false
     description: Whether to use the action's bundled .opencode/ agents, commands, skills, and supporting configuration.
