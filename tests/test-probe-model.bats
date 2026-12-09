@@ -428,3 +428,55 @@ setup() {
   [ "${status}" -ne 0 ]
   [[ "${output}" == *"provider/model"* ]]
 }
+
+@test "probe falls back to a single-key credential from auth.json" {
+  data_home="${BATS_TEST_TMPDIR}/data"
+  mkdir -p "${data_home}/opencode"
+  printf '{"openai":{"type":"api","key":"auth-json-key"},"anthropic":{"type":"api","key":"anth-json-key"}}\n' \
+    > "${data_home}/opencode/auth.json"
+
+  run env -u OPENAI_API_KEY XDG_DATA_HOME="${data_home}" bash -euo pipefail -c '
+    source "$1"
+    curl() {
+      for a in "$@"; do
+        [[ "${a}" == "Authorization: Bearer auth-json-key" ]] && found_key=1
+      done
+      [[ "${found_key:-}" ]]
+    }
+    opencode_probe_entry "openai:gpt-5"
+  ' _ "${probe_script}"
+  [ "${status}" -eq 0 ]
+  [ "${output}" = "openai/gpt-5" ]
+
+  run env -u ANTHROPIC_API_KEY XDG_DATA_HOME="${data_home}" bash -euo pipefail -c '
+    source "$1"
+    curl() {
+      for a in "$@"; do
+        [[ "${a}" == "x-api-key: anth-json-key" ]] && found_key=1
+      done
+      [[ "${found_key:-}" ]]
+    }
+    opencode_probe_entry "anthropic:claude-sonnet-4-5"
+  ' _ "${probe_script}"
+  [ "${status}" -eq 0 ]
+  [ "${output}" = "anthropic/claude-sonnet-4-5" ]
+}
+
+@test "probe still skips entries with no env var and no auth.json credential" {
+  data_home="${BATS_TEST_TMPDIR}/data2"
+  mkdir -p "${data_home}/opencode"
+  printf '{"openai":{"type":"api","key":"k"}}\n' > "${data_home}/opencode/auth.json"
+
+  run env -u GROQ_API_KEY XDG_DATA_HOME="${data_home}" bash -euo pipefail -c '
+    source "$1"
+    opencode_probe_entry "groq:llama" 2>/dev/null
+  ' _ "${probe_script}"
+  [ "${status}" -ne 0 ]
+  [ -z "${output}" ]
+
+  run env -u CLOUDFLARE_ACCOUNT_ID -u CLOUDFLARE_API_TOKEN XDG_DATA_HOME="${data_home}" bash -euo pipefail -c '
+    source "$1"
+    opencode_probe_entry "cf:@cf/x" 2>/dev/null
+  ' _ "${probe_script}"
+  [ "${status}" -ne 0 ]
+}

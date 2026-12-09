@@ -157,6 +157,13 @@ runs:
         REVIEW_ONLY: ${{ steps.review_mode.outputs.enabled }}
       run: >
         "${ACTION_PATH}/scripts/prepare-opencode-config.sh"
+    - name: Install OpenCode credentials
+      if: steps.checkpoint.outputs.skip != 'true'
+      shell: bash -euo pipefail {0}
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: >
+        "${ACTION_PATH}/scripts/install-opencode-auth.sh"
     - name: Select model and emit OpenCode config
       id: probe
       if: steps.checkpoint.outputs.skip != 'true'
@@ -196,13 +203,6 @@ runs:
       shell: bash -euo pipefail {0}
       run: > # zizmor: ignore[github-env] fixed path, not attacker-controlled
         echo "${HOME}/.opencode/bin" | tee -a "${GITHUB_PATH}"
-    - name: Install OpenCode credentials
-      if: steps.checkpoint.outputs.skip != 'true'
-      shell: bash -euo pipefail {0}
-      env:
-        ACTION_PATH: ${{ github.action_path }}
-      run: >
-        "${ACTION_PATH}/scripts/install-opencode-auth.sh"
     - name: Snapshot PR comments before agent run
       if: inputs.guard-path-leaks == 'true' && steps.checkpoint.outputs.skip != 'true'
       shell: bash -euo pipefail {0}
