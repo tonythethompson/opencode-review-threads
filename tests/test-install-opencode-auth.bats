@@ -4,6 +4,8 @@ setup() {
   SCRIPT="${BATS_TEST_DIRNAME}/../scripts/install-opencode-auth.sh"
   export HOME="${BATS_TEST_TMPDIR}/home"
   mkdir -p "${HOME}"
+  export RUNNER_TEMP="${BATS_TEST_TMPDIR}/runner-temp"
+  mkdir -p "${RUNNER_TEMP}"
   unset XDG_DATA_HOME OPENCODE_AUTH_JSON
 }
 
@@ -75,4 +77,32 @@ setup() {
   OPENCODE_AUTH_JSON='{"a":{}}' run "${SCRIPT}"
   [ "${status}" -eq 0 ]
   [ "$(ls -A "${HOME}/.local/share/opencode")" = "auth.json" ]
+}
+
+@test "cleanup removes the credentials this run installed when none existed before" {
+  OPENCODE_AUTH_JSON='{"a":{"type":"api","key":"k1"}}' run "${SCRIPT}"
+  [ "${status}" -eq 0 ]
+  [ -f "${HOME}/.local/share/opencode/auth.json" ]
+  run "${SCRIPT}" cleanup
+  [ "${status}" -eq 0 ]
+  [ ! -e "${HOME}/.local/share/opencode/auth.json" ]
+}
+
+@test "cleanup restores a pre-existing auth.json" {
+  mkdir -p "${HOME}/.local/share/opencode"
+  printf '{"keep":{"type":"api","key":"old"}}\n' > "${HOME}/.local/share/opencode/auth.json"
+  OPENCODE_AUTH_JSON='{"a":{"type":"api","key":"new"}}' run "${SCRIPT}"
+  [ "${status}" -eq 0 ]
+  [ "$(jq -r '.a.key' "${HOME}/.local/share/opencode/auth.json")" = "new" ]
+  run "${SCRIPT}" cleanup
+  [ "${status}" -eq 0 ]
+  [ "$(jq -r '.keep.key' "${HOME}/.local/share/opencode/auth.json")" = "old" ]
+}
+
+@test "cleanup is a no-op when nothing was installed and leaves existing auth.json alone" {
+  mkdir -p "${HOME}/.local/share/opencode"
+  printf '{"keep":{}}\n' > "${HOME}/.local/share/opencode/auth.json"
+  run "${SCRIPT}" cleanup
+  [ "${status}" -eq 0 ]
+  [ "$(jq -r 'keys[0]' "${HOME}/.local/share/opencode/auth.json")" = "keep" ]
 }

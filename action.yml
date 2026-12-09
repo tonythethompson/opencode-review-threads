@@ -298,3 +298,10 @@ runs:
         path: ${{ steps.completed.outputs.path }}
         overwrite: true
         retention-days: 14
+    - name: Remove OpenCode credentials
+      if: always()
+      shell: bash -euo pipefail {0}
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: >
+        "${ACTION_PATH}/scripts/install-opencode-auth.sh" cleanup
