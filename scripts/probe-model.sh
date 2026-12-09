@@ -295,10 +295,11 @@ opencode_emit_config() {
         | .["model_api"] = ({
             "npm": "@ai-sdk/openai-compatible",
             "name": "Meta Model API",
-            "options": {
-              "baseURL": "https://api.meta.ai/v1",
-              "apiKey": "{env:MODEL_API_KEY}"
-            }
+            "options": ({
+              "baseURL": "https://api.meta.ai/v1"
+            } + (if ($ENV.MODEL_API_KEY // "") != "" then
+              {"apiKey": "{env:MODEL_API_KEY}"}
+            else {} end))
           } + .["model_api"])
       else $custom_models end) as $registered_models
     | ({
@@ -355,12 +356,13 @@ _opencode_probe_choose() {
 
 # Print the API key stored for a provider id in the OpenCode auth.json
 # (installed from OPENCODE_AUTH_JSON), for entries whose credential is a single
-# key. Returns nonzero when no such key exists.
+# API key (type "api"). OAuth entries are not API keys and are not probed here.
+# Returns nonzero when no such key exists.
 opencode_probe_auth_key() {
   local provider="${1}" file key
   file="${XDG_DATA_HOME:-${HOME}/.local/share}/opencode/auth.json"
   [[ -f "${file}" ]] || return 1
-  key="$(jq -r --arg p "${provider}" '.[$p] | select(type == "object") | (.key // .access // empty)' "${file}" 2> /dev/null)" || return 1
+  key="$(jq -r --arg p "${provider}" '.[$p] | select(type == "object" and .type == "api") | (.key // empty)' "${file}" 2> /dev/null)" || return 1
   [[ -n "${key}" ]] || return 1
   printf '%s' "${key}"
 }

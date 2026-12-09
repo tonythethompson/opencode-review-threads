@@ -221,7 +221,7 @@ setup() {
 }
 
 @test "emitted config registers meta models on the custom model_api provider" {
-  run bash -euo pipefail -c '
+  run env MODEL_API_KEY=meta-key bash -euo pipefail -c '
     source "$1"
     opencode_emit_config "model_api/muse-ember-1.0" "model_api:muse-ember-1.0 model_api:muse-spark-1.3" "runbook.md" | jq -r "
       [.model,
@@ -479,4 +479,31 @@ setup() {
     opencode_probe_entry "cf:@cf/x" 2>/dev/null
   ' _ "${probe_script}"
   [ "${status}" -ne 0 ]
+}
+
+@test "emitted meta provider omits the apiKey env binding when MODEL_API_KEY is unset" {
+  run env -u MODEL_API_KEY bash -euo pipefail -c '
+    source "$1"
+    opencode_emit_config "model_api/muse-ember-1.0" "model_api:muse-ember-1.0" "runbook.md" | jq -r "
+      [(.provider[\"model_api\"].options.baseURL),
+       (.provider[\"model_api\"].options | has(\"apiKey\") | tostring)] | join(\"|\")
+    "
+  ' _ "${probe_script}"
+  [ "${status}" -eq 0 ]
+  [ "${output}" = "https://api.meta.ai/v1|false" ]
+}
+
+@test "probe does not treat OAuth auth.json entries as API keys" {
+  data_home="${BATS_TEST_TMPDIR}/data3"
+  mkdir -p "${data_home}/opencode"
+  printf '{"openai":{"type":"oauth","access":"oauth-access","refresh":"r","expires":1}}\n' \
+    > "${data_home}/opencode/auth.json"
+
+  run env -u OPENAI_API_KEY XDG_DATA_HOME="${data_home}" bash -euo pipefail -c '
+    source "$1"
+    curl() { return 0; }
+    opencode_probe_entry "openai:gpt-5" 2>/dev/null
+  ' _ "${probe_script}"
+  [ "${status}" -ne 0 ]
+  [ -z "${output}" ]
 }
