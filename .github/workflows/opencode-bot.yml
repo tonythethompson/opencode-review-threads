@@ -101,6 +101,9 @@ on:
       OPENCODE_API_KEY:
         required: false
         description: OpenCode API key
+      OPENCODE_AUTH_JSON:
+        required: false
+        description: OpenCode auth.json contents (provider credentials), installed before the run
       GOOGLE_GENERATIVE_AI_API_KEY:
         required: false
         description: Google Generative AI API key
@@ -345,6 +348,7 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          OPENCODE_AUTH_JSON: ${{ secrets.OPENCODE_AUTH_JSON }}
           GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}

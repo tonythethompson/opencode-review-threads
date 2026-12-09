@@ -295,10 +295,11 @@ opencode_emit_config() {
         | .["model_api"] = ({
             "npm": "@ai-sdk/openai-compatible",
             "name": "Meta Model API",
-            "options": {
-              "baseURL": "https://api.meta.ai/v1",
-              "apiKey": "{env:MODEL_API_KEY}"
-            }
+            "options": ({
+              "baseURL": "https://api.meta.ai/v1"
+            } + (if ($ENV.MODEL_API_KEY // "") != "" then
+              {"apiKey": "{env:MODEL_API_KEY}"}
+            else {} end))
           } + .["model_api"])
       else $custom_models end) as $registered_models
     | ({
@@ -353,11 +354,24 @@ _opencode_probe_choose() {
   exit 0
 }
 
+# Print the API key stored for a provider id in the OpenCode auth.json
+# (installed from OPENCODE_AUTH_JSON), for entries whose credential is a single
+# API key (type "api"). OAuth entries are not API keys and are not probed here.
+# Returns nonzero when no such key exists.
+opencode_probe_auth_key() {
+  local provider="${1}" file key
+  file="${XDG_DATA_HOME:-${HOME}/.local/share}/opencode/auth.json"
+  [[ -f "${file}" ]] || return 1
+  key="$(jq -r --arg p "${provider}" '.[$p] | select(type == "object" and .type == "api") | (.key // empty)' "${file}" 2> /dev/null)" || return 1
+  [[ -n "${key}" ]] || return 1
+  printf '%s' "${key}"
+}
+
 # Probe one colon-prefixed chain entry. Prints the selected provider/model on
 # stdout on success; warnings go to stderr. Returns nonzero when the prefix is
 # unknown, credentials are missing, or the endpoint probe fails.
 opencode_probe_entry() {
-  local entry="${1}" prefix model row provider spec envs key
+  local entry="${1}" prefix model row provider spec envs key auth_key
   prefix="${entry%%:*}"
   model="${entry#*:}"
   row="$(opencode_probe_lookup "${prefix}")" || {
@@ -367,20 +381,25 @@ opencode_probe_entry() {
   provider="${row%%$'\t'*}"
   spec="$(cut -f2 <<< "${row}")"
   envs="$(cut -f3 <<< "${row}")"
+  auth_key=""
   if ! opencode_probe_env_ok "${envs}"; then
-    echo "::warning::Skipping ${entry} - credentials not set (${envs//~/ or })" >&2
-    return 1
+    # Fall back to a single-key credential from OPENCODE_AUTH_JSON. Entries that
+    # need several variables (for example Cloudflare) still require env vars.
+    if [[ "${envs}" == *+* ]] || ! auth_key="$(opencode_probe_auth_key "${provider}")"; then
+      echo "::warning::Skipping ${entry} - credentials not set (${envs//~/ or })" >&2
+      return 1
+    fi
   fi
   case "${spec}" in
     anthropic)
-      opencode_probe_anthropic "${model}"
+      ANTHROPIC_API_KEY="${auth_key:-${ANTHROPIC_API_KEY:-}}" opencode_probe_anthropic "${model}"
       ;;
     google)
-      key="$(opencode_probe_env_key "${envs}")"
+      key="${auth_key:-$(opencode_probe_env_key "${envs}")}"
       opencode_probe_google "${model}" "${key}"
       ;;
     *)
-      key="$(opencode_probe_env_key "${envs}")"
+      key="${auth_key:-$(opencode_probe_env_key "${envs}")}"
       if [[ "${spec}" == *'$'* ]]; then eval "spec=\"${spec}\""; fi
       opencode_probe_openai_compat "${spec}" "${key}" "${model}"
       ;;
