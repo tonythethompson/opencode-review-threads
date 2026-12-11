@@ -17,6 +17,14 @@
         },
       },
     },
+    "fireworks-ai": {
+      "models": {
+        "auto": {
+          "name": "Nexus Auto",
+          "variants": {},
+        },
+      },
+    },
   },
   "mcp": {
     "context7": {
