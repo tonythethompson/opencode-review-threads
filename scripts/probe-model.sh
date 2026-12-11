@@ -344,6 +344,9 @@ opencode_emit_config() {
           .provider = $registered_models
         else . end) as $emitted
     | ($base * $emitted)
+    | if ($ENV.FIREWORKS_API_KEY // "") == "" and (.provider["fireworks-ai"].options? != null) then
+        del(.provider["fireworks-ai"].options.apiKey)
+      else . end
     | if $console_provider != null then
         # Bundled definition supplies defaults; explicit caller settings win.
         .provider["console-fireworks-ai"] =
