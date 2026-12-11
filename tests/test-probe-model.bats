@@ -533,7 +533,8 @@ setup() {
 }
 
 @test "emitted fireworks-ai provider omits the apiKey env binding when FIREWORKS_API_KEY is unset" {
-  run env -u FIREWORKS_API_KEY bash -euo pipefail -c '
+  mkdir -p "${BATS_TEST_TMPDIR}/empty-xdg"
+  run env -u FIREWORKS_API_KEY XDG_DATA_HOME="${BATS_TEST_TMPDIR}/empty-xdg" bash -euo pipefail -c '
     source "$1"
     opencode_emit_config "fireworks-ai/auto" "fireworks-ai:auto" "runbook.md" | jq -r "
       [(.provider[\"fireworks-ai\"].options.baseURL),
@@ -582,7 +583,8 @@ setup() {
   [ "${status}" -eq 0 ]
   [ "${output}" = "fireworks-ai/auto" ]
 
-  run env -u FIREWORKS_API_KEY bash -euo pipefail -c '
+  mkdir -p "${BATS_TEST_TMPDIR}/empty-xdg"
+  run env -u FIREWORKS_API_KEY XDG_DATA_HOME="${BATS_TEST_TMPDIR}/empty-xdg" bash -euo pipefail -c '
     source "$1"
     opencode_probe_entry "fireworks:auto" 2>/dev/null
   ' _ "${probe_script}"
