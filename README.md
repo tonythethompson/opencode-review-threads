@@ -87,6 +87,7 @@ Set `model` to a `provider/model` value and pass the corresponding API key:
 
 | Provider         | Example model                | Secret               |
 | ---------------- | ---------------------------- | -------------------- |
+| Fireworks AI     | `fireworks-ai/auto`          | `FIREWORKS_API_KEY`  |
 | OpenCode Console | `console-fireworks-ai/auto`  | `OPENCODE_API_KEY`   |
 | OpenCode         | `opencode-go/kimi-k3`        | `OPENCODE_API_KEY`   |
 | OpenRouter       | `openrouter/openrouter/free` | `OPENROUTER_API_KEY` |
@@ -101,6 +102,7 @@ The bundled `console-fireworks-ai` provider is available in releases after v1.6.
 When `model` is left empty, the action probes a comma-separated fallback chain and selects the first reachable entry. `models-review` applies to review runs (`pull_request` triggers, `/review-pr`, and `/oc review`); `models-fix` applies to everything else. Entries are:
 
 - `cf:<model>` — probed through the Cloudflare Workers AI OpenAI-compatible endpoint; requires `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. Selected as `cloudflare-workers-ai/<model>` and registered on the built-in provider.
+- `fireworks:<model>` — probed through the Fireworks AI OpenAI-compatible endpoint (`https://api.fireworks.ai/inference/v1`); requires `FIREWORKS_API_KEY`. Selected as `fireworks-ai/<model>` and registered as `@ai-sdk/openai-compatible` (including Nexus Auto `auto`).
 - `meta:<model>` — probed through the Meta Model API OpenAI-compatible endpoint (`https://api.meta.ai/v1`); requires `MODEL_API_KEY`. Selected as `model_api/<model>` and registered as a custom `@ai-sdk/openai-compatible` provider (Muse Ember and Muse Spark limits built in).
 - `zen:<model>` — probed through the opencode.ai Zen gateway; requires `OPENCODE_API_KEY`. Selected as `opencode/<model>`. `zengo:<model>` targets the Zen Go gateway and is selected as `opencode-go/<model>`.
 - `<provider>:<model>` — probed through the provider's OpenAI-compatible endpoint (or its native API for `anthropic:` and `google:`); requires the provider's API-key env var. Selected as `<provider>/<model>`. Supported prefixes: `anthropic` (alias `claude`), `openai`, `openrouter`, `google` (alias `gemini`; accepts `GOOGLE_GENERATIVE_AI_API_KEY`, `GEMINI_API_KEY`, or `GOOGLE_API_KEY`), `groq`, `mistral`, `deepseek`, `xai`, `cerebras`, `moonshotai` (alias `moonshot`), `github-copilot` (alias `copilot`), `opencode`, `opencode-go`, and `cloudflare-workers-ai`.

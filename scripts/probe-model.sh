@@ -9,6 +9,11 @@
 #   cf:<model>           probe Cloudflare Workers AI; needs
 #                        CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN;
 #                        selected as cloudflare-workers-ai/<model>
+#   fireworks:<model>    probe Fireworks AI directly; needs FIREWORKS_API_KEY;
+#                        selected as fireworks-ai/<model> and registered as
+#                        @ai-sdk/openai-compatible pointing at
+#                        https://api.fireworks.ai/inference/v1 (alias:
+#                        fireworks-ai:)
 #   meta:<model>         probe the Meta Model API; needs MODEL_API_KEY;
 #                        selected as model_api/<model> and registered as a
 #                        custom @ai-sdk/openai-compatible provider pointing
@@ -33,7 +38,8 @@
 #          GITHUB_TOKEN, ANTHROPIC_API_KEY, OPENAI_API_KEY, OPENROUTER_API_KEY,
 #          GOOGLE_GENERATIVE_AI_API_KEY, GEMINI_API_KEY, GOOGLE_API_KEY,
 #          GROQ_API_KEY, MISTRAL_API_KEY, DEEPSEEK_API_KEY, XAI_API_KEY,
-#          CEREBRAS_API_KEY, MOONSHOT_API_KEY, MODEL_API_KEY), ACTION_PATH,
+#          CEREBRAS_API_KEY, MOONSHOT_API_KEY, MODEL_API_KEY,
+#          FIREWORKS_API_KEY), ACTION_PATH,
 #          GITHUB_WORKSPACE, REVIEW_ONLY, CONSOLE_CONNECTION_ID (optional Console
 #          connection ID for console-fireworks-ai models),
 #          RUNNER_TEMP, OPENCODE_CONFIG_CONTENT (optional caller-provided base
@@ -109,6 +115,8 @@ opencode_probe_google() {
 opencode_probe_provider_table() {
   cat << 'TABLE'
 cf|cloudflare-workers-ai|https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1|CLOUDFLARE_ACCOUNT_ID+CLOUDFLARE_API_TOKEN
+fireworks|fireworks-ai|https://api.fireworks.ai/inference/v1|FIREWORKS_API_KEY
+fireworks-ai|fireworks-ai|https://api.fireworks.ai/inference/v1|FIREWORKS_API_KEY
 meta|model_api|https://api.meta.ai/v1|MODEL_API_KEY
 model_api|model_api|https://api.meta.ai/v1|MODEL_API_KEY
 cloudflare-workers-ai|cloudflare-workers-ai|https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1|CLOUDFLARE_ACCOUNT_ID+CLOUDFLARE_API_TOKEN
@@ -189,7 +197,8 @@ opencode_probe_env_key() {
 
 # Space-separated "provider:model" pairs that must be registered in the emitted
 # config because the provider is custom or the model id is not cataloged:
-# cloudflare-workers-ai (@cf/... ids) and model_api (Meta Model API ids).
+# cloudflare-workers-ai (@cf/... ids), model_api (Meta Model API ids), and
+# fireworks-ai (such as Nexus Auto `auto`).
 opencode_probe_custom_models() {
   local chains="${1}" entry pair out=""
   local -a entries
@@ -200,6 +209,8 @@ opencode_probe_custom_models() {
     case "${entry}" in
       cf:* | cloudflare-workers-ai:*) pair="cloudflare-workers-ai:${entry#*:}" ;;
       cloudflare-workers-ai/*) pair="cloudflare-workers-ai:${entry#*/}" ;;
+      fireworks:* | fireworks-ai:*) pair="fireworks-ai:${entry#*:}" ;;
+      fireworks-ai/*) pair="fireworks-ai:${entry#*/}" ;;
       meta:* | model_api:*) pair="model_api:${entry#*:}" ;;
       model_api/*) pair="model_api:${entry#*/}" ;;
       *) continue ;;
@@ -235,7 +246,7 @@ opencode_probe_instructions() {
 
 # Emit the inline config shared by every selection: context7 MCP, the GitHub
 # command runbook instructions, and custom provider/model registrations
-# (cloudflare-workers-ai and Meta model_api ids). Caller-provided
+# (cloudflare-workers-ai, Meta model_api, and fireworks-ai ids). Caller-provided
 # OPENCODE_CONFIG_CONTENT is
 # used as a merge base when present, except for isolated (REVIEW_ONLY) reviews,
 # which ignore it.
@@ -289,10 +300,14 @@ opencode_emit_config() {
             elif $p.model | startswith("muse-spark") then
               {name: "Muse Spark", limit: {context: 1048576, output: 131072}}
             else {name: $p.model, limit: {context: 1048576, output: 131072}} end)
+          elif $p.provider == "fireworks-ai" then
+            (if $p.model == "auto" then
+              {name: "Nexus Auto", variants: {}}
+            else {name: $p.model} end)
           else {name: $p.model} end))) as $custom_models
-    | (if $custom_models["model_api"] then
-        $custom_models
-        | .["model_api"] = ({
+    | ($custom_models
+      | if .["model_api"] then
+          .["model_api"] = ({
             "npm": "@ai-sdk/openai-compatible",
             "name": "Meta Model API",
             "options": ({
@@ -301,7 +316,18 @@ opencode_emit_config() {
               {"apiKey": "{env:MODEL_API_KEY}"}
             else {} end))
           } + .["model_api"])
-      else $custom_models end) as $registered_models
+        else . end
+      | if .["fireworks-ai"] then
+          .["fireworks-ai"] = ({
+            "npm": "@ai-sdk/openai-compatible",
+            "name": "Fireworks AI",
+            "options": ({
+              "baseURL": "https://api.fireworks.ai/inference/v1"
+            } + (if ($ENV.FIREWORKS_API_KEY // "") != "" then
+              {"apiKey": "{env:FIREWORKS_API_KEY}"}
+            else {} end))
+          } + .["fireworks-ai"])
+        else . end) as $registered_models
     | ({
         "mcp": {
           "context7": {
@@ -424,10 +450,10 @@ _opencode_probe_main() {
       echo "::error::Invalid model '${MODEL}'. Model must be in the format 'provider/model'."
       exit 1
     fi
-    # Register explicit cloudflare-workers-ai and model_api ids on their
-    # provider even when they are not part of a probe chain.
+    # Register explicit cloudflare-workers-ai, model_api, and fireworks-ai ids
+    # on their provider even when they are not part of a probe chain.
     case "${MODEL}" in
-      cloudflare-workers-ai/* | model_api/*)
+      cloudflare-workers-ai/* | model_api/* | fireworks-ai/*)
         model="${MODEL%%/*}:${MODEL#*/}"
         case " ${custom_models} " in
           *" ${model} "*) ;;
