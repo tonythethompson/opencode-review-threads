@@ -113,6 +113,49 @@ EOF
   [[ "${output}" == *"sha256 verified"* ]]
 }
 
+@test "install honors OPENCODE_BIN_DIR over the default home location" {
+  if ! command -v sha256sum > /dev/null 2>&1; then
+    skip "sha256sum is not available"
+  fi
+  payload="${BATS_TEST_TMPDIR}/opencode-linux-x64.tar.gz"
+  mkdir -p "${BATS_TEST_TMPDIR}/src"
+  printf '#!/bin/sh\necho fake\n' > "${BATS_TEST_TMPDIR}/src/opencode"
+  tar -czf "${payload}" -C "${BATS_TEST_TMPDIR}/src" opencode
+  digest="$(sha256sum "${payload}" | awk '{print $1}')"
+  custom_bin="${BATS_TEST_TMPDIR}/job-private/opencode/bin"
+
+  cat > "${fake_bin}/curl" << EOF
+#!/usr/bin/env bash
+next_is_out=""
+for arg in "\$@"; do
+  if [[ "\${next_is_out}" == "true" ]]; then
+    cat "${payload}" > "\${arg}"
+    exit 0
+  fi
+  [[ "\${arg}" == "-o" ]] && next_is_out="true"
+  case "\${arg}" in
+    *api.github.com*)
+      printf '%s' '{"assets":[{"name":"opencode-linux-x64.tar.gz","browser_download_url":"https://example.test/a","digest":"sha256:${digest}"}]}'
+      ;;
+  esac
+done
+exit 0
+EOF
+  chmod +x "${fake_bin}/curl"
+
+  run env \
+    PATH="${fake_bin}:${PATH}" \
+    HOME="${fake_home}" \
+    OPENCODE_BIN_DIR="${custom_bin}" \
+    OPENCODE_VERSION="9.9.9" \
+    RUNNER_OS="Linux" \
+    RUNNER_ARCH="X64" \
+    "${install_script}"
+  [ "${status}" -eq 0 ]
+  [ -x "${custom_bin}/opencode" ]
+  [ ! -e "${fake_home}/.opencode/bin/opencode" ]
+}
+
 @test "install fails when the release asset has no digest" {
   cat > "${fake_bin}/curl" << 'EOF'
 #!/usr/bin/env bash
