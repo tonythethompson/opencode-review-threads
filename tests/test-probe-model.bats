@@ -591,3 +591,94 @@ setup() {
   [ "${status}" -ne 0 ]
   [ -z "${output}" ]
 }
+
+@test "custom model collection collects synthetic entries as synthetic pairs" {
+  run bash -euo pipefail -c '
+    source "$1"
+    opencode_probe_custom_models "synthetic:syn:large:text,synthetic/syn:small:vision,synthetic:syn:large:text"
+  ' _ "${probe_script}"
+  [ "${status}" -eq 0 ]
+  [ "${output}" = "synthetic:syn:large:text synthetic:syn:small:vision" ]
+}
+
+@test "emitted config registers synthetic aliases with limits, image input and SYNTHETIC_API_KEY" {
+  run env SYNTHETIC_API_KEY=syn-key bash -euo pipefail -c '
+    source "$1"
+    opencode_emit_config "synthetic/syn:small:vision" "synthetic:syn:large:text synthetic:syn:small:vision" "runbook.md" | jq -r "
+      [.model,
+       (.provider.synthetic.npm),
+       (.provider.synthetic.options.baseURL),
+       (.provider.synthetic.options.apiKey),
+       (.provider.synthetic.models[\"syn:small:vision\"].limit.context | tostring),
+       (.provider.synthetic.models[\"syn:small:vision\"].modalities.input | join(\"+\")),
+       (.provider.synthetic.models[\"syn:large:text\"].limit.output | tostring)] | join(\"|\")
+    "
+  ' _ "${probe_script}"
+  [ "${status}" -eq 0 ]
+  [ "${output}" = "synthetic/syn:small:vision|@ai-sdk/openai-compatible|https://api.synthetic.new/openai/v1|{env:SYNTHETIC_API_KEY}|1024000|text+image|65536" ]
+}
+
+@test "emitted synthetic provider omits the apiKey binding when SYNTHETIC_API_KEY is unset" {
+  mkdir -p "${BATS_TEST_TMPDIR}/empty-xdg"
+  run env -u SYNTHETIC_API_KEY XDG_DATA_HOME="${BATS_TEST_TMPDIR}/empty-xdg" bash -euo pipefail -c '
+    source "$1"
+    opencode_emit_config "synthetic/syn:large:text" "synthetic:syn:large:text" "runbook.md" | jq -r "
+      [(.provider.synthetic.options.baseURL),
+       (.provider.synthetic.options | has(\"apiKey\") | tostring)] | join(\"|\")
+    "
+  ' _ "${probe_script}"
+  [ "${status}" -eq 0 ]
+  [ "${output}" = "https://api.synthetic.new/openai/v1|false" ]
+}
+
+@test "synthetic probe keeps the colons in the model id and skips missing credentials" {
+  run env SYNTHETIC_API_KEY=syn-key bash -euo pipefail -c '
+    source "$1"
+    curl() {
+      for a in "$@"; do
+        [[ "${a}" == *"api.synthetic.new/openai/v1/chat/completions"* ]] && found_url=1
+        [[ "${a}" == *"\"model\":\"syn:large:text\""* ]] && found_model=1
+      done
+      [[ "${found_url:-}" && "${found_model:-}" ]]
+    }
+    opencode_probe_entry "synthetic:syn:large:text"
+  ' _ "${probe_script}"
+  [ "${status}" -eq 0 ]
+  [ "${output}" = "synthetic/syn:large:text" ]
+
+  mkdir -p "${BATS_TEST_TMPDIR}/empty-xdg"
+  run env -u SYNTHETIC_API_KEY XDG_DATA_HOME="${BATS_TEST_TMPDIR}/empty-xdg" bash -euo pipefail -c '
+    source "$1"
+    opencode_probe_entry "synthetic:syn:large:text" 2>/dev/null
+  ' _ "${probe_script}"
+  [ "${status}" -ne 0 ]
+  [ -z "${output}" ]
+}
+
+@test "synthetic chains route review runs to syn:large:text and fix runs to syn:small:vision" {
+  run env SYNTHETIC_API_KEY=syn-key ACTION_PATH="${repo_root}" GITHUB_WORKSPACE="${fake_workspace}" \
+    RUNNER_TEMP="${BATS_TEST_TMPDIR}" GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/review-output" \
+    GITHUB_ENV="${BATS_TEST_TMPDIR}/review-env" GITHUB_EVENT_NAME=pull_request PROMPT="" \
+    MODELS_REVIEW="synthetic:syn:large:text" MODELS_FIX="synthetic:syn:small:vision" \
+    bash -euo pipefail -c '
+      source "$1"
+      curl() { return 0; }
+      _opencode_probe_main
+    ' _ "${probe_script}"
+  [ "${status}" -eq 0 ]
+  run grep -Fxq 'model=synthetic/syn:large:text' "${BATS_TEST_TMPDIR}/review-output"
+  [ "${status}" -eq 0 ]
+
+  run env SYNTHETIC_API_KEY=syn-key ACTION_PATH="${repo_root}" GITHUB_WORKSPACE="${fake_workspace}" \
+    RUNNER_TEMP="${BATS_TEST_TMPDIR}" GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/fix-output" \
+    GITHUB_ENV="${BATS_TEST_TMPDIR}/fix-env" GITHUB_EVENT_NAME=issue_comment PROMPT="fix the flaky test" \
+    MODELS_REVIEW="synthetic:syn:large:text" MODELS_FIX="synthetic:syn:small:vision" \
+    bash -euo pipefail -c '
+      source "$1"
+      curl() { return 0; }
+      _opencode_probe_main
+    ' _ "${probe_script}"
+  [ "${status}" -eq 0 ]
+  run grep -Fxq 'model=synthetic/syn:small:vision' "${BATS_TEST_TMPDIR}/fix-output"
+  [ "${status}" -eq 0 ]
+}

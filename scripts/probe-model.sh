@@ -14,6 +14,11 @@
 #                        @ai-sdk/openai-compatible pointing at
 #                        https://api.fireworks.ai/inference/v1 (alias:
 #                        fireworks-ai:)
+#   synthetic:<model>    probe Synthetic; needs SYNTHETIC_API_KEY; selected as
+#                        synthetic/<model> and registered as
+#                        @ai-sdk/openai-compatible pointing at
+#                        https://api.synthetic.new/openai/v1. The model id keeps
+#                        its own colons (synthetic:syn:large:text)
 #   meta:<model>         probe the Meta Model API; needs MODEL_API_KEY;
 #                        selected as model_api/<model> and registered as a
 #                        custom @ai-sdk/openai-compatible provider pointing
@@ -39,7 +44,7 @@
 #          GOOGLE_GENERATIVE_AI_API_KEY, GEMINI_API_KEY, GOOGLE_API_KEY,
 #          GROQ_API_KEY, MISTRAL_API_KEY, DEEPSEEK_API_KEY, XAI_API_KEY,
 #          CEREBRAS_API_KEY, MOONSHOT_API_KEY, MODEL_API_KEY,
-#          FIREWORKS_API_KEY), ACTION_PATH,
+#          FIREWORKS_API_KEY, SYNTHETIC_API_KEY), ACTION_PATH,
 #          GITHUB_WORKSPACE, REVIEW_ONLY, CONSOLE_CONNECTION_ID (optional Console
 #          connection ID for console-fireworks-ai models),
 #          RUNNER_TEMP, OPENCODE_CONFIG_CONTENT (optional caller-provided base
@@ -117,6 +122,7 @@ opencode_probe_provider_table() {
 cf|cloudflare-workers-ai|https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1|CLOUDFLARE_ACCOUNT_ID+CLOUDFLARE_API_TOKEN
 fireworks|fireworks-ai|https://api.fireworks.ai/inference/v1|FIREWORKS_API_KEY
 fireworks-ai|fireworks-ai|https://api.fireworks.ai/inference/v1|FIREWORKS_API_KEY
+synthetic|synthetic|https://api.synthetic.new/openai/v1|SYNTHETIC_API_KEY
 meta|model_api|https://api.meta.ai/v1|MODEL_API_KEY
 model_api|model_api|https://api.meta.ai/v1|MODEL_API_KEY
 cloudflare-workers-ai|cloudflare-workers-ai|https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1|CLOUDFLARE_ACCOUNT_ID+CLOUDFLARE_API_TOKEN
@@ -197,8 +203,8 @@ opencode_probe_env_key() {
 
 # Space-separated "provider:model" pairs that must be registered in the emitted
 # config because the provider is custom or the model id is not cataloged:
-# cloudflare-workers-ai (@cf/... ids), model_api (Meta Model API ids), and
-# fireworks-ai (such as Nexus Auto `auto`).
+# cloudflare-workers-ai (@cf/... ids), model_api (Meta Model API ids),
+# fireworks-ai (such as Nexus Auto `auto`), and synthetic (`syn:` aliases).
 opencode_probe_custom_models() {
   local chains="${1}" entry pair out=""
   local -a entries
@@ -211,6 +217,8 @@ opencode_probe_custom_models() {
       cloudflare-workers-ai/*) pair="cloudflare-workers-ai:${entry#*/}" ;;
       fireworks:* | fireworks-ai:*) pair="fireworks-ai:${entry#*:}" ;;
       fireworks-ai/*) pair="fireworks-ai:${entry#*/}" ;;
+      synthetic:*) pair="synthetic:${entry#*:}" ;;
+      synthetic/*) pair="synthetic:${entry#*/}" ;;
       meta:* | model_api:*) pair="model_api:${entry#*:}" ;;
       model_api/*) pair="model_api:${entry#*/}" ;;
       *) continue ;;
@@ -246,7 +254,8 @@ opencode_probe_instructions() {
 
 # Emit the inline config shared by every selection: context7 MCP, the GitHub
 # command runbook instructions, and custom provider/model registrations
-# (cloudflare-workers-ai, Meta model_api, and fireworks-ai ids). Caller-provided
+# (cloudflare-workers-ai, Meta model_api, fireworks-ai, and synthetic ids).
+# Caller-provided
 # OPENCODE_CONFIG_CONTENT is
 # used as a merge base when present, except for isolated (REVIEW_ONLY) reviews,
 # which ignore it.
@@ -304,6 +313,12 @@ opencode_emit_config() {
             (if $p.model == "auto" then
               {name: "Nexus Auto", variants: {}}
             else {name: $p.model} end)
+          elif $p.provider == "synthetic" then
+            (if $p.model == "syn:large:text" then
+              {name: "syn:large:text", limit: {context: 524288, output: 65536}, modalities: {input: ["text", "image"], output: ["text"]}}
+            elif $p.model == "syn:small:vision" then
+              {name: "syn:small:vision", limit: {context: 1024000, output: 65536}, modalities: {input: ["text", "image"], output: ["text"]}}
+            else {name: $p.model} end)
           else {name: $p.model} end))) as $custom_models
     | ($custom_models
       | if .["model_api"] then
@@ -327,6 +342,17 @@ opencode_emit_config() {
               {"apiKey": "{env:FIREWORKS_API_KEY}"}
             else {} end))
           } + .["fireworks-ai"])
+        else . end
+      | if .["synthetic"] then
+          .["synthetic"] = ({
+            "npm": "@ai-sdk/openai-compatible",
+            "name": "Synthetic",
+            "options": ({
+              "baseURL": "https://api.synthetic.new/openai/v1"
+            } + (if ($ENV.SYNTHETIC_API_KEY // "") != "" then
+              {"apiKey": "{env:SYNTHETIC_API_KEY}"}
+            else {} end))
+          } + .["synthetic"])
         else . end) as $registered_models
     | ({
         "mcp": {
@@ -346,6 +372,9 @@ opencode_emit_config() {
     | ($base * $emitted)
     | if ($ENV.FIREWORKS_API_KEY // "") == "" and (.provider["fireworks-ai"].options? != null) then
         del(.provider["fireworks-ai"].options.apiKey)
+      else . end
+    | if ($ENV.SYNTHETIC_API_KEY // "") == "" and (.provider["synthetic"].options? != null) then
+        del(.provider["synthetic"].options.apiKey)
       else . end
     | if $console_provider != null then
         # Bundled definition supplies defaults; explicit caller settings win.
@@ -453,10 +482,10 @@ _opencode_probe_main() {
       echo "::error::Invalid model '${MODEL}'. Model must be in the format 'provider/model'."
       exit 1
     fi
-    # Register explicit cloudflare-workers-ai, model_api, and fireworks-ai ids
-    # on their provider even when they are not part of a probe chain.
+    # Register explicit cloudflare-workers-ai, model_api, fireworks-ai, and
+    # synthetic ids on their provider even when they are not part of a probe chain.
     case "${MODEL}" in
-      cloudflare-workers-ai/* | model_api/* | fireworks-ai/*)
+      cloudflare-workers-ai/* | model_api/* | fireworks-ai/* | synthetic/*)
         model="${MODEL%%/*}:${MODEL#*/}"
         case " ${custom_models} " in
           *" ${model} "*) ;;
