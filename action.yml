@@ -185,7 +185,7 @@ runs:
       if: steps.review_mode.outputs.enabled != 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: ~/.opencode/bin
+        path: ${{ runner.temp }}/opencode/bin
         key: opencode-${{ runner.os }}-${{ runner.arch }}-${{ steps.version.outputs.opencode-version }}
     - name: Install OpenCode
       if: >
@@ -193,6 +193,7 @@ runs:
       shell: bash -euo pipefail {0}
       env:
         OPENCODE_VERSION: ${{ steps.version.outputs.opencode-version }}
+        OPENCODE_BIN_DIR: ${{ runner.temp }}/opencode/bin
         RUNNER_OS: ${{ runner.os }}
         RUNNER_ARCH: ${{ runner.arch }}
         ACTION_PATH: ${{ github.action_path }}
@@ -202,7 +203,7 @@ runs:
       if: steps.checkpoint.outputs.skip != 'true'
       shell: bash -euo pipefail {0}
       run: > # zizmor: ignore[github-env] fixed path, not attacker-controlled
-        echo "${HOME}/.opencode/bin" | tee -a "${GITHUB_PATH}"
+        echo "${{ runner.temp }}/opencode/bin" | tee -a "${GITHUB_PATH}"
     - name: Snapshot PR comments before agent run
       if: inputs.guard-path-leaks == 'true' && steps.checkpoint.outputs.skip != 'true'
       shell: bash -euo pipefail {0}

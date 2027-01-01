@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 # Download the OpenCode release asset for this runner, verify its sha256
 # against the digest published on the GitHub release, and install the binary
-# into ~/.opencode/bin. Functions are sourceable for tests.
+# into the install root. Functions are sourceable for tests.
 #
 # Env in: OPENCODE_VERSION  release version without the leading "v"
 #         RUNNER_OS         Linux | macOS | Windows
 #         RUNNER_ARCH       X64 | ARM64
 #         GITHUB_TOKEN      optional, avoids unauthenticated API rate limits
+#         OPENCODE_BIN_DIR  optional install root override; defaults to
+#                           ~/.opencode/bin. The action points this at a
+#                           job-private RUNNER_TEMP directory because ~/.opencode
+#                           is shared across concurrent jobs on a self-hosted
+#                           runner, and the review-only cleanup wipes it.
 
 opencode_install_asset_name() {
   local runner_os="${1}" runner_arch="${2}"
@@ -65,7 +70,7 @@ opencode_install() {
     return 1
   fi
 
-  bin_dir="${HOME}/.opencode/bin"
+  bin_dir="${OPENCODE_BIN_DIR:-${HOME}/.opencode/bin}"
   mkdir -p "${bin_dir}"
   archive="$(mktemp)"
   # The RETURN trap persists after this function exits, so it must disarm

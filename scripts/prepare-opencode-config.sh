@@ -73,10 +73,12 @@ opencode_prepare_config() {
       cp -r "${action_path}/.opencode/." "${config_dir}/"
       if [[ -d "${HOME}/.opencode" ]]; then
         # Remove inherited plugins, agents, config, and "bin" so no
-        # executable left on PATH (via GITHUB_PATH) survives from prior
-        # runner state; the Install step that follows repopulates "bin"
-        # with only the expected OpenCode binary for this job (Cache is
-        # skipped for review-only runs, see action.yml).
+        # executable or configuration left over from prior runner state
+        # leaks into the isolated review. This directory is shared by every
+        # job running as this user on a self-hosted host, which is why the
+        # Install step does not use it: the OpenCode binary installs into a
+        # job-private directory under RUNNER_TEMP instead, so this wipe
+        # cannot delete a concurrent job's binary out from under it.
         find "${HOME}/.opencode" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
       fi
       echo "Installed fresh review-only OpenCode config"
