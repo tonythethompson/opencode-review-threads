@@ -38,7 +38,7 @@ jobs:
       pull-requests: write
       id-token: write
       actions: read
-    uses: tonythethompson/opencode-review-threads/.github/workflows/opencode-bot.yml@b954ff354e516c9b69d9925f939e7283c868e508  # v1.7.0
+    uses: tonythethompson/opencode-review-threads/.github/workflows/opencode-bot.yml@c51f4080007b6f1f93be2db5084838f7ef8a291d  # v1.8.0
     with:
       model: opencode-go/kimi-k3
     secrets:https://github.com/notifications?query=repo%3Atonythethompson%2Fopencode-review-threads
@@ -75,7 +75,7 @@ jobs:
       pull-requests: write
       id-token: write
       actions: read
-    uses: tonythethompson/opencode-review-threads/.github/workflows/opencode-review.yml@b954ff354e516c9b69d9925f939e7283c868e508  # v1.7.0
+    uses: tonythethompson/opencode-review-threads/.github/workflows/opencode-review.yml@c51f4080007b6f1f93be2db5084838f7ef8a291d  # v1.8.0
     with:
       model: openrouter/openrouter/free
     secrets:
